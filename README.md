@@ -97,6 +97,43 @@ hand-edited:
 **Installing on other hardware? Do not copy this host.** Its UUIDs are not
 yours. Use the next section.
 
+## Keep it light
+
+Two timers, both on the reference machine and both every three days, so
+nothing has to be remembered. They clean different halves and neither
+touches a configuration, a profile or a document.
+
+| Timer | Where | What it drops |
+|---|---|---|
+| `nix-gc` | `hosts/nixos-btw/default.nix` | dead store paths, and generations older than 7d |
+| `housekeeping` (user) | `hosts/nixos-btw/home.nix` + `housekeeping.sh` | caches not read in 14d, trash entries older than 14d |
+
+Two more settings in the same host file need no timer at all:
+`SystemMaxUse=200M` caps the journal at write time — the default is 10% of
+the filesystem, some 22G on this disk — and `boot.tmp.cleanOnBoot` clears
+`/tmp`, which is a directory on `/` here and not a tmpfs, so nothing else
+ever did.
+
+Run the user half by hand at any moment; it is safe and it says what it did:
+
+```bash
+systemctl --user start housekeeping.service   # or: journalctl --user -u housekeeping
+```
+
+`housekeeping.sh` is the list, and it documents itself path by path —
+including what it refuses to delete and why: `ms-playwright` (a browser
+download, not a cheap cache), `~/.cache/nix` (what makes every `nix`
+command after the first one fast), Mesa's shader cache (capped by Mesa,
+and rebuilding it costs frame stutter), and any `result` symlink, which is
+a gcroot someone made on purpose.
+
+Two things it has to know. The claude-code CLI *runs from*
+`~/.cache/claude-code-selfupdate/versions`, so that one is pruned to the
+newest three rather than emptied. And a running Brave gets its cold files
+pruned instead of the whole tree, because a Chromium whose cache vanishes
+under it complains for the rest of the session — the tree goes whole only
+when the browser is closed.
+
 ## Install on a new machine
 
 Seven steps from a blank disk to the finished desktop. Steps 1–2 are plain

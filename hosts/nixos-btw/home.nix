@@ -131,6 +131,99 @@
   # hyfetch greeting. The `btw' alias stays in default.nix for the same
   # reason.
 
+  # ------------------------------------------------------------------
+  # nixpkgs config for AD-HOC evaluations -- `nix-shell -p <pkg>'.
+  #
+  # Separate from nixpkgs.config in ./default.nix, and not a duplicate of
+  # it: that one configures the pkgs this system is built from, and an
+  # ad-hoc `nix-shell -p' is a different evaluation that never sees it.
+  # nixpkgs looks for this file by path ($XDG_CONFIG_HOME/nixpkgs/config.nix,
+  # or $NIXPKGS_CONFIG), so writing it is the only way to set a default for
+  # a command typed at a prompt.
+  #
+  # It fixes `nix-shell -p ventoy' and every other unfree package, with no
+  # flags and no environment variable.
+  #
+  # It does NOT fix the flake form, `nix shell nixpkgs#ventoy'. That
+  # evaluation is pure: it ignores this file AND the environment, so it
+  # still wants `NIXPKGS_ALLOW_UNFREE=1 NIXPKGS_ALLOW_INSECURE=1 ...
+  # --impure'. Use the `nix-shell -p' form for unfree packages.
+  #
+  # allowInsecurePredicate is narrow where allowUnfree is blanket, because
+  # the two marks mean different things. Unfree is a licence. Insecure is
+  # nixpkgs saying this code is known to be unsafe -- ventoy is listed
+  # because its tarball ships prebuilt blobs whose sources upstream does
+  # not publish (NixOS/nixpkgs#404663), and `ventoy -i' writes them into a
+  # USB stick's boot area. Naming it keeps that one yes from becoming a
+  # standing yes for the next package to be marked.
+  # ------------------------------------------------------------------
+  xdg.configFile."nixpkgs/config.nix".text = ''
+    {
+      allowUnfree = true;
+      allowInsecurePredicate = pkg: (pkg.pname or "") == "ventoy";
+    }
+  '';
+
+  # ------------------------------------------------------------------
+  # Housekeeping: every three days, drop what the machine can make again.
+  #
+  # The USER half of keeping this install light. The system half is in
+  # ./default.nix -- nix.gc for the store, a cap on the journal, /tmp
+  # cleared at boot -- and the two are separate because they clean
+  # different things: that one owns /nix and /var, this one owns $HOME.
+  # Measured 2026-11-27, the home side was the larger pile: 17G of
+  # ~/.cache against 58G of store, of which 1299 paths were already dead.
+  #
+  # ../../hosts/nixos-btw/housekeeping.sh is the list, and it explains
+  # itself path by path -- including what it refuses to delete.
+  # writeShellApplication and not writeShellScriptBin for one reason:
+  # it runs shellcheck at BUILD time, so `nix flake check' is what
+  # catches an unquoted path before a timer runs it unattended at 04:00.
+  #
+  # Idle priority, both CPU and I/O: this must never be the reason the
+  # desktop stutters, and it has no deadline of its own.
+  # ------------------------------------------------------------------
+  systemd.user.services.housekeeping = {
+    Unit.Description = "Prune regenerable caches and the aged trash";
+    Service = {
+      Type = "oneshot";
+      Nice = 19;
+      IOSchedulingClass = "idle";
+      ExecStart = "${
+        pkgs.writeShellApplication {
+          name = "housekeeping";
+          runtimeInputs = with pkgs; [
+            coreutils
+            findutils
+            procps
+            nodejs
+            nix
+          ];
+          text = builtins.readFile ./housekeeping.sh;
+        }
+      }/bin/housekeeping";
+    };
+  };
+
+  # `*-*-1/3' is day 1 of the month and every third day after it, which is
+  # what systemd offers for "every three days" -- the step restarts each
+  # month, so the turn of a 31-day month is a two-day gap. Close enough for
+  # a cache sweep, and unlike OnUnitActiveSec it does not drift later every
+  # time the laptop is asleep at the appointed hour.
+  #
+  # Persistent: a laptop is suspended at 04:00 more often than not, and
+  # without this the run is simply skipped. With it, a missed sweep happens
+  # shortly after the next login instead.
+  systemd.user.timers.housekeeping = {
+    Unit.Description = "Prune regenerable caches every three days";
+    Timer = {
+      OnCalendar = "*-*-1/3 04:00:00";
+      Persistent = true;
+      RandomizedDelaySec = "30m";
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+
   # Same meaning as system.stateVersion: the defaults this was written
   # against. Changing it is not an upgrade, it is a change of behaviour.
   home.stateVersion = "25.05";

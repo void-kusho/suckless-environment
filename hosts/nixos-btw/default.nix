@@ -57,18 +57,62 @@
   networking.networkmanager.enable = true;
   time.timeZone = "America/Sao_Paulo";
 
-  # Store housekeeping: weekly collection of generations older than a week,
-  # and weekly hard-linking of identical files. Policy of this installation,
-  # not of the desktop -- someone importing the module decides their own.
+  # ------------------------------------------------------------------
+  # Store and system housekeeping, every three days. Policy of this
+  # installation, not of the desktop -- someone importing the module
+  # decides their own. The USER half of it is the housekeeping timer in
+  # ./home.nix, which owns $HOME; this half owns /nix and /var.
+  #
+  # Measured here 2026-11-27, which is why the cadence doubled: 58G of
+  # store carrying 1299 dead paths, with the last collection five days
+  # earlier. Weekly was long enough for a few days of aborted builds and
+  # replaced generations to sit on the disk doing nothing.
+  #
+  # `*-*-1/3' is day 1 of the month and every third day after -- the step
+  # restarts each month, so a 31-day month ends in a two-day gap. nix.gc
+  # is persistent by default, so a run missed while the laptop was asleep
+  # happens at the next boot rather than being skipped.
+  #
+  # 7d stays, and is NOT the same as the three-day cadence: it is the
+  # rollback window. Collecting more often does not shorten how far back
+  # a bad switch can be undone. Note what `--delete-older-than' really
+  # does -- it keeps the current generation AND the most recent one older
+  # than the period, which is why a generation from twelve days ago can
+  # still be in the boot menu. That is deliberate upstream behaviour, not
+  # a timer that failed to fire.
+  # ------------------------------------------------------------------
   nix.gc = {
     automatic = true;
-    dates = "weekly";
+    dates = "*-*-1/3 03:00:00";
+    randomizedDelaySec = "30min";
     options = "--delete-older-than 7d";
   };
+
+  # Hard-linking identical store files stays weekly. It is the one job
+  # here that reads the whole store, and its yield does not grow with
+  # frequency -- what it would deduplicate in three days is what the next
+  # weekly pass finds anyway.
   nix.optimise = {
     automatic = true;
     dates = [ "weekly" ];
   };
+
+  # The journal, capped. Default is 10% of the filesystem, which on this
+  # 229G root means journald may grow to some 22G before it rotates
+  # anything; it was already at 687M. 200M is more scrollback than any
+  # debugging session here has needed, and the cap is enforced at write
+  # time, so this needs no timer at all.
+  services.journald.extraConfig = ''
+    SystemMaxUse=200M
+  '';
+
+  # /tmp is a directory on the root filesystem, not a tmpfs -- it survives
+  # a reboot and nothing has ever cleared it, so it was 3.8G of extracted
+  # archives, build leftovers and agent scratch directories. Some of those
+  # scratch directories hold `result' symlinks, which are gcroots: they
+  # pin whole closures in the store that nix.gc above then refuses to
+  # collect, so this line is what lets that one do its job.
+  boot.tmp.cleanOnBoot = true;
 
   # ------------------------------------------------------------------
   # Variable refresh on DP-1 -- two halves.
