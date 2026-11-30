@@ -22,7 +22,13 @@
   # nix/module.nix: the module is what builds the wrapper and writes the
   # configuration.
   home.packages = with pkgs; [
-    spotify
+    # Spotify from ../../nix/spotify-adblock.nix, not `pkgs.spotify': the
+    # same official client, wrapped so that abba23/spotify-adblock is
+    # preloaded into it, which drops the requests that fetch an ad. The
+    # file explains the mechanism and what it does not do. `pkgs.spotify'
+    # is what to put back here to undo it -- nothing else in this
+    # repository depends on the wrapper.
+    (callPackage ../../nix/spotify-adblock.nix { })
     dosfstools
     ntfs3g
     clang-tools
