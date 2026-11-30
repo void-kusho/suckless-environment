@@ -74,6 +74,9 @@
     # that drives it.
     steamcmd
     steam-tui
+    audacity
+    yt-dlp
+    ffmpeg
 
     # The docker CLIENT is not here either, for the same reason as Steam's:
     # it is `virtualisation.docker' in ./default.nix, which is what also
@@ -91,6 +94,7 @@
     docker-compose
 
     kdePackages.kdenlive
+    modrinth-app
 
     # From nixos-unstable (flake.nix says why): the free tier refuses any
     # client older than 1.18.0, and nixos-26.05 had 1.15.10. This replaces
