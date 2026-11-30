@@ -369,6 +369,35 @@
   };
 
   # ------------------------------------------------------------------
+  # Minecraft, "Open to LAN".
+  #
+  # The launcher in ./home.nix is a client, and a client needs no hole at
+  # all: this firewall filters inbound, so connecting out to a public
+  # server was always allowed. Hosting is the case that needs a rule.
+  #
+  # Vanilla's "Open to LAN" asks the kernel for any free port -- the
+  # ephemeral range, 32768-60999 here -- and announces the one it got by
+  # UDP multicast to 224.0.2.60:4445 every 1.5 s. The announce leaves on
+  # its own, OUTPUT being accepted. What a guest cannot reach is the
+  # random TCP port behind it.
+  #
+  # Opening 28k ports is the wrong trade on a laptop: `interfaces' keys on
+  # the device, not on the network, so the hole would follow this machine
+  # onto every access point it ever joins. The port is pinned client-side
+  # instead -- Lan Server Properties, or OpenToPublic, both client-only
+  # mods that add a port field to the Open to LAN screen, and both
+  # profiles here are modded already -- and exactly that one port is
+  # opened. The announce carries whatever port was pinned, so the guests'
+  # Multiplayer list keeps working; Direct Connect to 192.168.15.7:25565
+  # is the fallback for a router that drops multicast between wireless
+  # clients.
+  #
+  # wlo1 is the only interface with an address on this machine. Ethernet
+  # (enp2s0) has never been used and gets no rule it does not need.
+  # ------------------------------------------------------------------
+  networking.firewall.interfaces.wlo1.allowedTCPPorts = [ 25565 ];
+
+  # ------------------------------------------------------------------
   # Installed as 25.05. Keeping the older value means the 26.05 upgrade does
   # not quietly turn on new defaults. Bump deliberately, after reading the
   # release notes, or never.
