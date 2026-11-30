@@ -407,6 +407,7 @@ TUI where one exists, GUI only where it does not:
 | Monitors | `arandr`, `vrr` | see [Monitors](#monitors) |
 | CPU profile | `Super+p` | `dmenu-cpupower` |
 | Disks | Thunar | click it in the sidebar; udisks2 mounts it |
+| Bootable USB | `nix-shell -p ventoy` | not installed; see [Ventoy](#ventoy) |
 | Mouse, touchpad | — | `services.libinput` in your host, or `xinput` at runtime |
 
 **Secondary drives** are not declared anywhere: a second disk is not part of
@@ -414,6 +415,41 @@ the desktop. udisks2 mounts them under `/run/media/$USER/<label>`, and a
 polkit rule lets `wheel` do it silently — udisks2 treats a fixed internal
 drive as "system internal", which would otherwise ask for a password on every
 login.
+
+#### Ventoy
+
+Not installed. It is reached ad hoc, like any other toolchain here:
+
+```bash
+nix-shell -p ventoy
+sudo ventoy -l /dev/sdX      # what is on the stick now
+sudo ventoy -i -g /dev/sdX   # first install, GPT -- ERASES the stick
+sudo ventoy -u /dev/sdX      # update Ventoy, keep the ISOs
+```
+
+Then mount the exfat partition it created and copy ISOs in as ordinary
+files; Ventoy builds the boot menu from whatever is there. `ventoy-web`
+serves the same installer over a browser.
+
+No flags and no environment variable, because
+`hosts/nixos-btw/home.nix` writes `~/.config/nixpkgs/config.nix` with
+`allowUnfree` and an `allowInsecurePredicate` naming ventoy -- an ad-hoc
+`nix-shell -p` reads that file. Ventoy needs both marks cleared, and
+nixpkgs reports only the first gate it hits, which is why clearing one by
+hand looks like it changed nothing.
+
+The **flake form is the exception to the house habit**: `nix shell
+nixpkgs#ventoy` evaluates purely, so it ignores that file and the
+environment both, and still needs
+
+```bash
+NIXPKGS_ALLOW_UNFREE=1 NIXPKGS_ALLOW_INSECURE=1 \
+  nix shell nixpkgs#ventoy --impure
+```
+
+Prefer `nix-shell -p` for anything unfree. The insecure mark is not a CVE
+-- the Ventoy tarball ships prebuilt blobs whose sources upstream does not
+publish, and `-i` writes them to the stick's boot area.
 
 **AppImages** run as on any other distribution: `chmod +x Foo.AppImage &&
 ./Foo.AppImage`, or a double-click in Thunar. `programs.appimage` installs
