@@ -3,7 +3,7 @@
 #
 # home-manager enters as a NixOS module, not as a standalone profile, with
 # useGlobalPkgs -- so it uses the SAME pkgs as the system, and the
-# nixpkgs.config.allowUnfreePredicate declared in ./default.nix applies here
+# nixpkgs.config.allowUnfree declared in ./default.nix applies here
 # too. With useUserPackages the packages land in
 # /etc/profiles/per-user/void and are part of the system closure: one
 # `nixos-rebuild switch' applies everything, and there is no separate

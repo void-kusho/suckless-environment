@@ -299,30 +299,18 @@
   # inside home.nix would be ignored in silence. This is the only place the
   # option has any effect.
   #
-  # Named one by one rather than a blanket allowUnfree: these five are the
-  # only unfree packages on this system -- Brave, which looks like it would
-  # be, is MPL-2.0 -- and the predicate keeps it that way. A typo or a
-  # future dependency does not get in for free.
+  # Blanket, on the owner's decision, replacing a predicate that named the
+  # eight packages one by one. What the predicate bought was a tripwire: an
+  # unfree dependency arriving through an update had to be accepted by name
+  # before it could enter the closure. That tripwire is gone -- the cost of
+  # this line is that `nixos-rebuild' no longer reports a new unfree package
+  # and `nix-store -q --tree' is what tells you one arrived.
   #
-  # Steam needs three names rather than one because the client is a wrapper
-  # around itself: `steam-unwrapped' is the real client, `steam' the FHS
-  # wrapper the module below builds and runs, and `steamcmd' the headless
-  # downloader in home.nix. The predicate is asked about each derivation
-  # separately, so each carries its own unfree meta. `steam-run', which
-  # comes along with the module, is marked free and needs no entry.
-  #
-  # The applications themselves are in ./home.nix: they belong to this user,
-  # not to this machine.
+  # This does NOT reach ad-hoc `nix-shell -p': that evaluation reads
+  # ~/.config/nixpkgs/config.nix instead, which ./home.nix writes. Both
+  # exist because neither covers the other.
   # ------------------------------------------------------------------
-  nixpkgs.config.allowUnfreePredicate =
-    pkg:
-    builtins.elem (lib.getName pkg) [
-      "spotify"
-      "obsidian"
-      "steam"
-      "steam-unwrapped"
-      "steamcmd"
-    ];
+  nixpkgs.config.allowUnfree = true;
 
   # A convenience alias. It goes here and not into home-manager on purpose:
   # declaring `programs.bash' for the user would make home-manager write its
