@@ -102,6 +102,18 @@
     kdePackages.kdenlive
     modrinth-app
 
+    # The other half of Minecraft modding. Modrinth above reaches what is
+    # hosted on Modrinth; CurseForge reaches what never left CurseForge,
+    # which is where most of the large modpacks still live. Both are
+    # launchers in their own right, each with its own instance directory
+    # under ~/.local/share -- they do not share installs, so a pack
+    # installed in one is invisible to the other.
+    #
+    # Not in nixpkgs at all, so it comes from ../../nix/curseforge.nix:
+    # upstream's own AppImage, wrapped. That file carries the reasoning
+    # and the one line to edit when a new version ships.
+    (callPackage ../../nix/curseforge.nix { })
+
     # From nixos-unstable (flake.nix says why): the free tier refuses any
     # client older than 1.18.0, and nixos-26.05 had 1.15.10. This replaces
     # the curl installer's ~/.opencode/bin, which updated itself outside
