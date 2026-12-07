@@ -374,6 +374,31 @@ in
       clock = "%Y-%m-%d %H:%M";
     };
 
+    # The lock screen's PAM stack. dmenu-session locks the session with
+    # betterlockscreen, which execs i3lock-color's `i3lock`, and that binary
+    # authenticates against the PAM service named "i3lock" -- the name is
+    # baked into the binary. nixpkgs declares that service but gates it on
+    # this option (security/pam.nix: `i3lock.enable = mkDefault
+    # config.programs.i3lock.enable`), so with the option off there is no
+    # /etc/pam.d/i3lock and PAM falls through to /etc/pam.d/other, which is
+    # pam_warn + pam_deny. The screen locked and the password was never even
+    # read: `pamtester login void authenticate` prompts for a password,
+    # `pamtester i3lock void authenticate` denies without prompting at all.
+    # That is how this was found, and it is the whole bug.
+    #
+    # Not mkDefault: a host that turns this off has a lock screen that
+    # cannot be dismissed.
+    #
+    # package is i3lock-color because that is the i3lock betterlockscreen
+    # actually runs -- it bakes the path into its wrapper's PATH -- and it
+    # is already in the closure through betterlockscreen, so naming it here
+    # costs nothing and keeps a hand-run `i3lock` the same build as the one
+    # the lock screen uses.
+    programs.i3lock = {
+      enable = true;
+      package = pkgs.i3lock-color;
+    };
+
     # The virtual terminals. services.xserver.xkb above only reaches X, so
     # the TTYs stayed on the US map -- and with startx as the default login
     # flow, the password prompt is a TTY. br-abnt2 is kbd's own name for
