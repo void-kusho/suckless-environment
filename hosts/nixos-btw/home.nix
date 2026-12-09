@@ -119,6 +119,15 @@
     # the curl installer's ~/.opencode/bin, which updated itself outside
     # the store and outside any rollback.
     pkgs-unstable.opencode
+
+    # The other agentic editor, and the second AppImage in this list for
+    # the same reason as CurseForge: `nixpkgs#orca' is the GNOME screen
+    # reader, a different program with the same name, and Stably's IDE is
+    # in neither channel. ../../nix/orca.nix fetches upstream's own
+    # AppImage, checks it against the sha512 upstream publishes beside it,
+    # and wraps it -- which is what makes this an entry here instead of a
+    # file in ~/Downloads that updates itself outside any rollback.
+    (callPackage ../../nix/orca.nix { })
   ];
 
   # OBS through its module: it is what builds the wrapper that can find
