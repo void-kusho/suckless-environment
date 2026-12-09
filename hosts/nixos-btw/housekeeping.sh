@@ -9,9 +9,12 @@
 #
 # Measured on this machine 2026-11-27, which is why these paths and not
 # others: ~/.cache was 17G of a 136G root -- Brave 4.4G, extracted
-# AppImages 4.3G, claude-code 4.2G, Spotify 1.4G.
+# AppImages 4.3G, claude-code 4.2G, Spotify 1.4G. Measured again
+# 2026-12-09, which is why uv is here now and why AGE halved: ~/.cache had
+# grown back to 22G and 12.6G of it was one directory this script had
+# never looked at.
 
-AGE=14        # days. A cache not read in two weeks is cold.
+AGE=7         # days. A cache not read in a week is cold.
 KEEP=3        # newest claude-code versions to keep. See the comment there.
 
 cache=${XDG_CACHE_HOME:-$HOME/.cache}
@@ -65,6 +68,37 @@ if [ -d "$HOME/.cargo/registry/src" ]; then
   find "$HOME/.cargo/registry/src" -mindepth 2 -maxdepth 2 -atime +$AGE \
     -exec rm -rf -- {} +
   echo "pruned $HOME/.cargo/registry/src"
+fi
+
+# uv's unpacked wheels -- the largest single pile on this disk when it was
+# measured on 2026-12-09: 12.6 GiB in 217 directories under archive-v0,
+# every one of them written on 2026-12-07 by a single install, the biggest
+# 1.5 GiB. uv unzips each wheel once and HARDLINKS the files into every
+# environment that needs them, so removing the copy here does not break a
+# virtualenv that already exists -- the inode survives as long as a link to
+# it does. What it costs is a download the next time that package is
+# installed into a NEW environment.
+#
+# Why an age rule and not `uv cache prune', which is uv's own collector:
+# because it was tried, on this cache, and freed exactly 0 bytes. It drops
+# what uv's index no longer references, and all 12.6 GiB is still
+# referenced -- a collector cannot know that nobody intends to use those
+# packages again. Age can.
+#
+# The test is on the FILES, not on the directory. A directory's atime moves
+# every time anything lists it, this script included, so a rule keyed on it
+# would keep cold entries forever. A file's atime is shared with every
+# hardlink to it, which is precisely what makes it the right clock here:
+# importing the package from a live virtualenv touches the same inode this
+# sees.
+uv_archive=$cache/uv/archive-v0
+if [ -d "$uv_archive" ]; then
+  for entry in "$uv_archive"/*/; do
+    [ -d "$entry" ] || continue
+    [ -z "$(find "$entry" -type f -atime -$AGE -print -quit)" ] || continue
+    rm -rf -- "${entry%/}"
+    echo "uv: dropped ${entry%/}"
+  done
 fi
 
 # ---------------------------------------------------------------------
@@ -132,11 +166,30 @@ if [ -d "$HOME/.npm/_cacache" ]; then
   fi
 fi
 
-# Generations of the USER profile -- `nix profile install'. The system
-# timer's nix-collect-garbage walks /nix/var/nix/profiles and never sees
-# this one, so its old generations would pin dead closures forever.
-if nix profile wipe-history --older-than 30d >/dev/null 2>&1; then
-  echo "nix: user profile generations older than 30d wiped"
+# Generations that live in $HOME, which is the half nix-prune.service in
+# ../../hosts/nixos-btw/default.nix cannot reach: it runs as root and
+# walks /nix/var/nix/profiles, and neither of these is under there. Each
+# dead generation pins a whole closure, so the daily collection on the
+# system side would keep finding those closures alive.
+#
+# The policy is the system's: keep the current one and one rollback.
+#
+#   home-manager  the profile `home-manager switch' writes. On this host
+#                 home-manager enters as a NixOS module, so the live
+#                 generation is part of the system closure anyway and what
+#                 is pruned here is only the history.
+#   nix profile   `nix profile install'. nix-env cannot prune this one --
+#                 it refuses a profile written by `nix profile' -- so it
+#                 has its own verb, and `wipe-history' always keeps the
+#                 current generation whatever the period says.
+hm=$HOME/.local/state/nix/profiles/home-manager
+if [ -L "$hm" ]; then
+  nix-env --profile "$hm" --delete-generations +2 >/dev/null 2>&1 \
+    && echo "nix: home-manager history trimmed to one rollback"
+fi
+
+if nix profile wipe-history --older-than 1d >/dev/null 2>&1; then
+  echo "nix: user profile generations older than a day wiped"
 fi
 
 # ---------------------------------------------------------------------

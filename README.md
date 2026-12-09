@@ -99,14 +99,30 @@ yours. Use the next section.
 
 ## Keep it light
 
-Two timers, both on the reference machine and both every three days, so
-nothing has to be remembered. They clean different halves and neither
-touches a configuration, a profile or a document.
+Two timers, both on the reference machine and both daily, so nothing has
+to be remembered. They clean different halves and neither touches a
+configuration, a profile or a document.
 
 | Timer | Where | What it drops |
 |---|---|---|
-| `nix-gc` | `hosts/nixos-btw/default.nix` | dead store paths, and generations older than 7d |
-| `housekeeping` (user) | `hosts/nixos-btw/home.nix` + `housekeeping.sh` | caches not read in 14d, trash entries older than 14d |
+| `nix-prune` (03:00) | `hosts/nixos-btw/default.nix` | every generation but the current one and one rollback, in every profile; then the dead store paths; then it rewrites the boot menu |
+| `housekeeping` (user, 04:00) | `hosts/nixos-btw/home.nix` + `housekeeping.sh` | caches not read in 7d, trash entries older than 7d |
+
+`nix.gc` is deliberately off: it takes a period, not a count, and
+`--delete-older-than 7d` keeps every generation newer than the period
+*plus* the newest one older than it — which is how a twelve-day-old
+generation stays in the boot menu. `nix-env --delete-generations +2` is
+the count, and `boot.loader.systemd-boot.configurationLimit = 2` is the
+menu that matches it. The ESP is rewritten at the end of the same run,
+because systemd-boot's entries are written at activation: a generation
+collected without that step leaves a menu line pointing at an `init` that
+is no longer in the store.
+
+What it does **not** fix is the firmware's own menu. UEFI boot variables
+live in motherboard NVRAM, so an entry from an earlier install — on this
+machine, `Boot0000 Artix` — survives formatting the disk and is invisible
+to every NixOS tool. `efibootmgr -v` lists them; `efibootmgr -b 0000 -B`
+removes one, once, by hand.
 
 Two more settings in the same host file need no timer at all:
 `SystemMaxUse=200M` caps the journal at write time — the default is 10% of
@@ -126,6 +142,15 @@ download, not a cheap cache), `~/.cache/nix` (what makes every `nix`
 command after the first one fast), Mesa's shader cache (capped by Mesa,
 and rebuilding it costs frame stutter), and any `result` symlink, which is
 a gcroot someone made on purpose.
+
+The largest single entry it does drop is `~/.cache/uv/archive-v0`, uv's
+unpacked wheels — 12.6G in 217 directories when it was measured on
+2026-12-09. `uv cache prune`, uv's own collector, frees nothing there: it
+drops what uv's index no longer references, and all of it is still
+referenced. So the rule is age, and it is keyed on the atime of the files
+rather than of the directory, because uv hardlinks those files into every
+environment that uses them — reading one from a live virtualenv touches
+the same inode the sweep looks at.
 
 Two things it has to know. The claude-code CLI *runs from*
 `~/.cache/claude-code-selfupdate/versions`, so that one is pruned to the

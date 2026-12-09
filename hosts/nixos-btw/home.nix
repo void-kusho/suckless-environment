@@ -187,14 +187,15 @@
   '';
 
   # ------------------------------------------------------------------
-  # Housekeeping: every three days, drop what the machine can make again.
+  # Housekeeping: every day, drop what the machine can make again.
   #
   # The USER half of keeping this install light. The system half is in
-  # ./default.nix -- nix.gc for the store, a cap on the journal, /tmp
-  # cleared at boot -- and the two are separate because they clean
-  # different things: that one owns /nix and /var, this one owns $HOME.
-  # Measured 2026-11-27, the home side was the larger pile: 17G of
-  # ~/.cache against 58G of store, of which 1299 paths were already dead.
+  # ./default.nix -- nix-prune for the store and the generations, a cap on
+  # the journal, /tmp cleared at boot -- and the two are separate because
+  # they clean different things: that one owns /nix and /var, this one
+  # owns $HOME. The home side is still the larger pile, and by a wider
+  # margin than before: measured 2026-12-09, 22G of ~/.cache against 28G
+  # of store, with a single uv directory accounting for 12.6G of it.
   #
   # ../../hosts/nixos-btw/housekeeping.sh is the list, and it explains
   # itself path by path -- including what it refuses to delete.
@@ -227,19 +228,18 @@
     };
   };
 
-  # `*-*-1/3' is day 1 of the month and every third day after it, which is
-  # what systemd offers for "every three days" -- the step restarts each
-  # month, so the turn of a 31-day month is a two-day gap. Close enough for
-  # a cache sweep, and unlike OnUnitActiveSec it does not drift later every
-  # time the laptop is asleep at the appointed hour.
+  # Daily, at 04:00 -- an hour after the system's nix-prune, so the two
+  # never read the same disk at the same moment. Unlike OnUnitActiveSec a
+  # calendar does not drift later every time the laptop is asleep at the
+  # appointed hour.
   #
   # Persistent: a laptop is suspended at 04:00 more often than not, and
   # without this the run is simply skipped. With it, a missed sweep happens
   # shortly after the next login instead.
   systemd.user.timers.housekeeping = {
-    Unit.Description = "Prune regenerable caches every three days";
+    Unit.Description = "Prune regenerable caches every day";
     Timer = {
-      OnCalendar = "*-*-1/3 04:00:00";
+      OnCalendar = "*-*-* 04:00:00";
       Persistent = true;
       RandomizedDelaySec = "30m";
     };

@@ -50,6 +50,24 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
+  # How many generations the menu offers. Unset, systemd-boot writes one
+  # entry per surviving generation -- and this host declares a `japanese'
+  # specialisation, which is a SECOND entry for every one of them. Counted
+  # on 2026-12-09: five generations, ten files in /boot/loader/entries.
+  # Two is what the store keeps (nix-prune below), so a larger menu could
+  # only offer generations that no longer exist.
+  #
+  # What this option cannot touch is the FIRMWARE's own menu. The UEFI
+  # variables on this machine still carry
+  #
+  #   Boot0000  Artix  ->  \EFI\Artix\grubx64.efi
+  #
+  # from the install that preceded this one. That path is long gone from
+  # the ESP, but NVRAM is memory on the motherboard: formatting the disk
+  # does not clear it and no nixos-rebuild can see it. One command, once,
+  # by hand, removes it -- `sudo efibootmgr -b 0000 -B'.
+  boot.loader.systemd-boot.configurationLimit = 2;
+
   # ------------------------------------------------------------------
   # Identity.
   # ------------------------------------------------------------------
@@ -58,34 +76,99 @@
   time.timeZone = "America/Sao_Paulo";
 
   # ------------------------------------------------------------------
-  # Store and system housekeeping, every three days. Policy of this
-  # installation, not of the desktop -- someone importing the module
-  # decides their own. The USER half of it is the housekeeping timer in
-  # ./home.nix, which owns $HOME; this half owns /nix and /var.
+  # Store and system housekeeping, DAILY, keeping exactly one rollback.
+  # Policy of this installation, not of the desktop -- someone importing
+  # the module decides their own. The USER half of it is the housekeeping
+  # timer in ./home.nix, which owns $HOME; this half owns /nix and /var.
   #
-  # Measured here 2026-11-27, which is why the cadence doubled: 58G of
-  # store carrying 1299 dead paths, with the last collection five days
-  # earlier. Weekly was long enough for a few days of aborted builds and
-  # replaced generations to sit on the disk doing nothing.
+  # nix.gc is OFF, and that is the point of everything below it. The
+  # option cannot express "keep one rollback": its only two settings are
+  # a clock and a cliff.
   #
-  # `*-*-1/3' is day 1 of the month and every third day after -- the step
-  # restarts each month, so a 31-day month ends in a two-day gap. nix.gc
-  # is persistent by default, so a run missed while the laptop was asleep
-  # happens at the next boot rather than being skipped.
+  #   --delete-older-than 7d  keeps every generation newer than the
+  #                           period AND the newest one older than it, so
+  #                           a generation from twelve days ago stayed in
+  #                           the boot menu. Measured here 2026-12-09:
+  #                           five generations alive, 28G of store.
+  #   -d / --delete-old       keeps none, which leaves nothing to roll
+  #                           back to after a bad switch.
   #
-  # 7d stays, and is NOT the same as the three-day cadence: it is the
-  # rollback window. Collecting more often does not shorten how far back
-  # a bad switch can be undone. Note what `--delete-older-than' really
-  # does -- it keeps the current generation AND the most recent one older
-  # than the period, which is why a generation from twelve days ago can
-  # still be in the boot menu. That is deliberate upstream behaviour, not
-  # a timer that failed to fire.
+  # `nix-env --delete-generations +2' says it exactly: keep the two newest
+  # -- the running system and one step back. Nothing in nix.gc takes that
+  # argument, so this is a unit of its own rather than nix.gc.options.
   # ------------------------------------------------------------------
-  nix.gc = {
-    automatic = true;
-    dates = "*-*-1/3 03:00:00";
-    randomizedDelaySec = "30min";
-    options = "--delete-older-than 7d";
+  nix.gc.automatic = false;
+
+  systemd.services.nix-prune = {
+    description = "Keep one rollback generation, collect the rest";
+
+    # nix-collect-garbage reads $HOME for the user's nix.conf, and a unit
+    # has no environment at all unless one is declared: without this it
+    # warns on every run.
+    environment.HOME = "/root";
+    path = [ pkgs.nix ];
+
+    serviceConfig = {
+      Type = "oneshot";
+      # Same posture as the user timer in ./home.nix: this must never be
+      # why the desktop stutters, and it has no deadline of its own.
+      Nice = 19;
+      IOSchedulingClass = "idle";
+    };
+
+    script = ''
+      set -eu
+
+      # EVERY profile, not just the system one. `nix-collect-garbage -d'
+      # walks /nix/var/nix/profiles for exactly this reason -- root's
+      # channels and root's own `nix-env' profile are generations too, and
+      # each dead one pins a whole closure that the collection below would
+      # then refuse to drop.
+      #
+      # The glob also matches the generation links themselves
+      # (`system-58-link'), which are not profiles; the case skips them.
+      for profile in /nix/var/nix/profiles/* /nix/var/nix/profiles/per-user/*/*; do
+        case "$profile" in
+          *-link) continue ;;
+        esac
+        [ -L "$profile" ] || continue
+
+        # Tolerated, not ignored: nix-env REFUSES a profile that
+        # `nix profile' wrote ("profile ... is not a nix-env profile"),
+        # and under `set -e' that one refusal would abort the run before
+        # the collection below ever happened. Those profiles have their
+        # own verb, `nix profile wipe-history', which the user sweep in
+        # ./housekeeping.sh calls for the one profile of that kind here.
+        nix-env --profile "$profile" --delete-generations +2 \
+          || echo "nix-prune: left $profile alone"
+      done
+
+      # Now the store itself. Unreachable paths go, and so do the stale
+      # entries in /nix/var/nix/gcroots/auto -- which is where a
+      # `nix develop' or `nix shell' leaves its root: the symlink outlives
+      # the shell, and collecting is what notices the target is gone.
+      nix-collect-garbage
+
+      # The ESP last, and it is not optional. systemd-boot's entries are
+      # written at ACTIVATION, so deleting a generation above leaves its
+      # .conf file behind pointing at an init that is no longer in the
+      # store -- a menu line that cannot boot. The builder rewrites the
+      # whole directory from the generations that survive, which is what
+      # makes `configurationLimit' above true rather than aspirational.
+      /run/current-system/bin/switch-to-configuration boot
+    '';
+  };
+
+  systemd.timers.nix-prune = {
+    description = "Daily store collection";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-* 03:00:00";
+      RandomizedDelaySec = "30min";
+      # A laptop is asleep at 03:00 more often than not. Without this the
+      # run is simply skipped; with it, it happens after the next boot.
+      Persistent = true;
+    };
   };
 
   # Hard-linking identical store files stays weekly. It is the one job
