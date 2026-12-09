@@ -14,7 +14,11 @@ X11_LIBS = -lX11 -lXfixes
 BINS = battery-notify/battery-notify brightness-notify/brightness-notify \
        dmenu-session/dmenu-session \
        dmenu-cpupower/dmenu-cpupower dmenu-clip/dmenu-clip \
-       dmenu-clipd/dmenu-clipd
+       dmenu-clipd/dmenu-clipd dmenu-locale/dmenu-locale
+
+# dmenu-locale keeps its locale-file logic in a translation unit of its
+# own, so tests/test-locale.c can link the same code the binary runs.
+LOCALE_OBJ = dmenu-locale/localeconf.o
 
 all: $(COMMON_OBJ) $(DMENU_OBJ) $(BINS)
 
@@ -67,8 +71,18 @@ dmenu-clipd/dmenu-clipd: dmenu-clipd/dmenu-clipd.o $(COMMON_OBJ)
 dmenu-clipd/dmenu-clipd.o: dmenu-clipd/dmenu-clipd.c dmenu-clipd/config.h common/util.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
+# dmenu-locale
+dmenu-locale/dmenu-locale: dmenu-locale/dmenu-locale.o $(LOCALE_OBJ) $(COMMON_OBJ) $(DMENU_OBJ)
+	$(CC) -o $@ $(LDFLAGS) $^
+
+dmenu-locale/dmenu-locale.o: dmenu-locale/dmenu-locale.c dmenu-locale/localeconf.h common/util.h common/dmenu.h
+	$(CC) -o $@ -c $(CFLAGS) $<
+
+dmenu-locale/localeconf.o: dmenu-locale/localeconf.c dmenu-locale/localeconf.h
+	$(CC) -o $@ -c $(CFLAGS) $<
+
 clean:
-	rm -f $(COMMON_OBJ) $(DMENU_OBJ)
+	rm -f $(COMMON_OBJ) $(DMENU_OBJ) $(LOCALE_OBJ)
 	rm -f $(BINS)
 	rm -f battery-notify/*.o
 	rm -f brightness-notify/*.o
@@ -76,7 +90,9 @@ clean:
 	rm -f dmenu-cpupower/*.o
 	rm -f dmenu-clip/*.o
 	rm -f dmenu-clipd/*.o
-	rm -f test-util test-dmenu tests/test-util.o tests/test-dmenu.o
+	rm -f dmenu-locale/*.o
+	rm -f test-util test-dmenu test-locale
+	rm -f tests/test-util.o tests/test-dmenu.o tests/test-locale.o
 
 install: all
 	mkdir -p "$(DESTDIR)$(PREFIX)/bin"
@@ -105,6 +121,13 @@ test-dmenu: tests/test-dmenu.o $(COMMON_OBJ) $(DMENU_OBJ)
 tests/test-dmenu.o: tests/test-dmenu.c common/dmenu.h common/util.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-test: test-util test-dmenu
+test-locale: tests/test-locale.o $(LOCALE_OBJ) $(COMMON_OBJ)
+	$(CC) -o $@ $(LDFLAGS) $^
+
+tests/test-locale.o: tests/test-locale.c dmenu-locale/localeconf.h common/util.h
+	$(CC) -o $@ -c $(CFLAGS) $<
+
+test: test-util test-dmenu test-locale
 	./test-util
 	./test-dmenu
+	./test-locale

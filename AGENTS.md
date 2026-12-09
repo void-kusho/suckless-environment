@@ -74,7 +74,12 @@ When the host and the template drift, the host is right.
 - **Keep parity with `origin/artix` byte-identical** for `dwm/config.h`,
   `st/config.h`, `dmenu/config.h`, `slstatus/config.h`, `dunst/dunstrc`,
   `fcitx5/{profile,config}`. nixpkgs carries every tool the Arch build
-  uses, so nothing has had to diverge.
+  uses, so nothing had to diverge for packaging reasons. One deliberate
+  divergence exists: `dwm/config.h` binds `Super+i` to `dmenu-locale` and
+  moves `incnmaster` to `Super+Shift+i`, on the owner's request. Porting
+  that hunk to `origin/artix` closes it; until then this is the one file
+  where the two branches differ, and a diff of it is expected to show
+  exactly those two lines plus the `localecmd` array.
 - **No compiler in the system.** Toolchains are `nix shell nixpkgs#…`; the
   user's home-manager list is the user's call. nix-ld exists for foreign
   binaries — list *direct* dependencies only, anything reached through it

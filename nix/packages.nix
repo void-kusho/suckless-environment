@@ -88,5 +88,11 @@ in
       libx11 # dmenu-clipd
       libxfixes # dmenu-clipd
     ];
+
+    # `make test' runs here, so `nix flake check' covers the three suites in
+    # utils/tests rather than trusting that someone ran them by hand. They
+    # need no X and no display: test-dmenu drives the pipe protocol and
+    # expects the NULL that a dmenu with nowhere to draw returns.
+    doCheck = true;
   };
 }

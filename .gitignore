@@ -16,10 +16,12 @@ utils/brightness-notify/brightness-notify
 utils/dmenu-clip/dmenu-clip
 utils/dmenu-clipd/dmenu-clipd
 utils/dmenu-cpupower/dmenu-cpupower
+utils/dmenu-locale/dmenu-locale
 utils/dmenu-session/dmenu-session
-# `make test' in utils/ links the two suites at the top of that directory.
+# `make test' in utils/ links the three suites at the top of that directory.
 utils/test-util
 utils/test-dmenu
+utils/test-locale
 
 # These utilities carry no config.h on this branch -- their backends are in
 # the .c files. The entries below only stop the guix branch's generated

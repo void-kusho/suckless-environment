@@ -47,6 +47,21 @@ let
   #   * no manual pipewire/pulse/wireplumber: systemd user services do it
   #   * monitor layout lives in ~/.config/suckless/autostart.sh
   dwm = pkgs.writeShellScriptBin "dwm" ''
+    # Interface language for THIS session, written by dmenu-locale. Read
+    # first, so everything below inherits it: the daemons started here, dwm,
+    # and every program dwm ever spawns. A running session keeps the
+    # environment it started with, which is why dmenu-locale asks for a
+    # logout rather than pretending to apply the change live.
+    #
+    # Plain `KEY=value' lines, the shape of /etc/locale.conf, and NOT
+    # exported by the file itself -- the export belongs here, where the
+    # names are known. Nothing creates this file; without it the session
+    # runs in the locale declared in i18n.defaultLocale below.
+    if [ -f "$HOME/.config/suckless/locale" ]; then
+      . "$HOME/.config/suckless/locale"
+      export LANG LANGUAGE LC_TIME
+    fi
+
     ${lib.optionalString (cfg.wallpaper != null) ''
       # Wallpaper. Painted before the autostart hook runs, so a hook that sets
       # its own overrides this rather than fighting it.
@@ -683,15 +698,34 @@ in
     # LC_TIME follows suit, which also matches the status bar: slstatus
     # already prints 年月日.
     #
-    # There is no TUI or GUI for this on NixOS: /etc/locale.conf is a symlink
-    # into the store, so `localectl set-locale' cannot write to it. The
-    # english specialisation below is the switch.
+    # This is the SYSTEM default -- the greeter, the TTYs, every systemd
+    # service. `localectl set-locale' cannot change it, and no settings
+    # panel can either: /etc/locale.conf is a symlink into the store. The
+    # two switches that do work are the english specialisation below, which
+    # moves the whole system, and dmenu-locale, which moves one user session
+    # (see the launcher at the top of this file).
     i18n.defaultLocale = lib.mkDefault "ja_JP.UTF-8";
+    #
+    # The locales glibc generates, and therefore the whole list that
+    # dmenu-locale can offer: the interface language is a choice between
+    # these, made per session, with no rebuild.
+    #
+    # Measured rather than guessed -- the four below against these seven:
+    # the locale archive goes 4.0 MiB -> 9.5 MiB. Generating every locale
+    # glibc knows (`supportedLocales = [ "all" ]', 842 of them) costs
+    # 222.4 MiB instead, which buys 835 languages nobody here reads.
+    #
+    # Fonts need nothing: `fc-list :lang=zh-cn' already answers
+    # "Noto Sans CJK SC" from noto-fonts-cjk-sans below, and fr_CA and
+    # it_IT are Latin, which Iosevka covers.
     i18n.supportedLocales = lib.mkDefault [
       "C.UTF-8/UTF-8"
       "ja_JP.UTF-8/UTF-8"
       "en_US.UTF-8/UTF-8"
       "pt_BR.UTF-8/UTF-8"
+      "zh_CN.UTF-8/UTF-8" # Mandarin, simplified
+      "fr_CA.UTF-8/UTF-8" # Canadian French
+      "it_IT.UTF-8/UTF-8" # Italian
     ];
     i18n.extraLocaleSettings = lib.mkDefault {
       LANGUAGE = "ja:en";
@@ -722,19 +756,23 @@ in
       gtk-theme-name=Arc-Dark
       gtk-icon-theme-name=Papirus-Dark
       gtk-cursor-theme-name=Adwaita
-      gtk-font-name=Noto Sans CJK JP 11
+      gtk-font-name=Sans 11
       gtk-application-prefer-dark-theme=1
       gtk-xft-antialias=1
       gtk-xft-hinting=1
       gtk-xft-hintstyle=hintmedium
     '';
 
-    # Fonts: Iosevka Nerd Font everywhere in the configs; Noto Sans is the
-    # GTK interface font above; Noto CJK covers the Japanese tag glyphs and
-    # status text; emoji for notifications.
-    # Noto Sans CJK JP is the interface font: it covers Latin and Japanese in
-    # one family, which a Japanese-first desktop needs everywhere, not just in
-    # the tag names.
+    # Fonts: Iosevka Nerd Font everywhere in the configs; Noto CJK covers the
+    # Japanese tag glyphs and status text; emoji for notifications.
+    #
+    # Noto Sans CJK is the interface font: it covers Latin and CJK in one
+    # family, which a Japanese-first desktop needs everywhere and not just in
+    # the tag names. WHICH face of it -- JP, SC, TC, HK, KR -- is decided per
+    # session by the fontconfig rules below, from the locale dmenu-locale
+    # wrote. That is also why the GTK font above is the generic `Sans' and
+    # not a family by name: a pinned family is a pinned set of glyphs, and
+    # fontconfig cannot steer what the application has already decided.
     fonts.packages = with pkgs; [
       nerd-fonts.iosevka
       # nerd-icons.el -- the icons in Doom's modeline, dashboard and dired --
@@ -756,6 +794,122 @@ in
       serif = [ "Noto Serif CJK JP" ];
       emoji = [ "Noto Color Emoji" ];
     };
+
+    # Han unification, and the one thing dmenu-locale cannot fix by itself.
+    #
+    # 国, 漢, 直: Japanese and Simplified Chinese write these with the same
+    # Unicode codepoints and different strokes. A font answers for one of
+    # them -- Noto Sans CJK ships JP, SC, TC, HK and KR as separate faces of
+    # one family precisely because the glyphs differ -- so a zh_CN session
+    # rendered through the JP face is Chinese text in Japanese handwriting.
+    # Measured before this block existed:
+    #
+    #   LANG=zh_CN.UTF-8 fc-match sans-serif  ->  Noto Sans CJK JP
+    #
+    # fontconfig already knows which language is being rendered:
+    # FcDefaultSubstitute() fills `lang' in from LC_CTYPE, which is what
+    # dmenu-locale sets. So the rule is keyed on it, and it follows the
+    # session with no rebuild and nothing else to configure.
+    #
+    # Two things about the shape of these rules, both of them found by
+    # measuring a build rather than by reading the DTD:
+    #
+    #   * The test is on `Noto Sans CJK JP', NOT on `sans-serif'. By the
+    #     time a conf.d file numbered 99 is read, the generic alias is gone
+    #     from the pattern -- 52-nixos-default-fonts.conf (which is what
+    #     defaultFonts above compiles to) has already resolved it to the
+    #     concrete face. A rule testing the generic never fires, silently.
+    #     So these divert the default rather than competing with it, which
+    #     also means defaultFonts stays the single place the default lives.
+    #   * The last rule has no family test and appends WEAKLY. That is the
+    #     one that reaches dwm, dmenu and st: they ask for Iosevka Nerd Font
+    #     and fall back per missing glyph (drw.c and x.c both run
+    #     FcConfigSubstitute + FcDefaultSubstitute before XftFontMatch, so
+    #     the pattern carries the session's lang). Appended and weak, so
+    #     Iosevka still wins for Latin and only the CJK fallback is steered;
+    #     a prepend would replace the terminal font outright.
+    #
+    # Another CJK language means another block in the same shape -- TC for
+    # zh_TW, HK for zh_HK, KR for ko_KR -- and the locale in
+    # i18n.supportedLocales to go with it.
+    #
+    # NOT fonts.fontconfig.localConf: that option writes
+    # /etc/fonts/local.conf, which fontconfig's own 51-local.conf pulls in
+    # at position 51 -- BEFORE the defaults at 52. confPackages is the
+    # supported way past them.
+    fonts.fontconfig.confPackages = [
+      (pkgs.writeTextFile {
+        name = "fc-99-suckless-cjk-lang";
+        destination = "/etc/fonts/conf.d/99-suckless-cjk-lang.conf";
+
+        # fontconfig skips a malformed conf file and carries on: one
+        # "Fontconfig error: not well-formed" on a stderr nobody is reading,
+        # and every rule below silently stops applying -- including the ones
+        # that were working. That is how it happened here: a "--" inside an
+        # XML comment, which XML forbids, took the whole file out and sent
+        # zh_CN back to the JP faces. xmllint at build time instead, so
+        # `nix flake check' refuses the typo rather than the desktop
+        # absorbing it.
+        checkPhase = "${pkgs.libxml2}/bin/xmllint --noout $target";
+
+        text = ''
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <!-- Simplified Chinese: the SC faces in place of the JP ones. -->
+            <match target="pattern">
+              <test name="lang" compare="contains"><string>zh-cn</string></test>
+              <test name="family"><string>Noto Sans CJK JP</string></test>
+              <edit name="family" mode="assign" binding="strong"><string>Noto Sans CJK SC</string></edit>
+            </match>
+            <match target="pattern">
+              <test name="lang" compare="contains"><string>zh-cn</string></test>
+              <test name="family"><string>Noto Serif CJK JP</string></test>
+              <edit name="family" mode="assign" binding="strong"><string>Noto Serif CJK SC</string></edit>
+            </match>
+            <match target="pattern">
+              <test name="lang" compare="contains"><string>zh-cn</string></test>
+              <test name="family"><string>Noto Sans Mono CJK JP</string></test>
+              <edit name="family" mode="assign" binding="strong"><string>Noto Sans Mono CJK SC</string></edit>
+            </match>
+
+            <!-- ...and the per-glyph fallback in dwm, dmenu and st. -->
+            <match target="pattern">
+              <test name="lang" compare="contains"><string>zh-cn</string></test>
+              <edit name="family" mode="append_last" binding="weak"><string>Noto Sans CJK SC</string></edit>
+            </match>
+
+            <!-- French, and a different bug with the same symptom. In a
+                 fr_CA session a Han character fell through to Unifont,
+                 whose bitmap-era glyphs next to Iosevka are unmistakable:
+
+                   LC_ALL=fr_CA fc-match 'Iosevka Nerd Font:charset=56fd'
+                     -> Unifont
+
+                 The cause is not family order. Unifont claims EVERY
+                 language, and Noto Sans CJK JP claims it, pt, en, ja and
+                 zh-cn, but not fr: fontconfig's fr.orth wants
+                 U+0178 (Y with diaeresis) and U+02BC (modifier apostrophe)
+                 and the face has neither. So for lang=fr the CJK face
+                 loses the language comparison and Unifont wins it. French
+                 is the only one of the six locales here that this hits;
+                 the others were measured and tie.
+
+                 binding="strong" is the whole fix. A weak append cannot
+                 outrank a language penalty; tried, and it left Unifont
+                 in place AND dropped sans-serif to DejaVu Sans. Strong
+                 outranks it, and nothing else moves: Latin in a French
+                 terminal is still Iosevka, Y-diaeresis and the apostrophe
+                 included, and the other five locales are unchanged
+                 character for character. -->
+            <match target="pattern">
+              <test name="lang" compare="contains"><string>fr</string></test>
+              <edit name="family" mode="append_last" binding="strong"><string>Noto Sans CJK JP</string></edit>
+            </match>
+          </fontconfig>
+        '';
+      })
+    ];
 
     # Backlight access for the video/input groups (brightnessctl +
     # brightness-notify). Add your user to those groups!

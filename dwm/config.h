@@ -83,6 +83,7 @@ static const char *dmenucmd[] = { "dmenu_run_desktop", "-c", "-bw", dmenuborders
 static const char *clipcmd[]    = { "dmenu-clip", "-c", "-bw", dmenuborders, "-m", dmenumon, "-fn", dmenufont, "-nb", col_bg, "-nf", col_fg, "-sb", col_sel, "-sf", col_selfg, NULL };
 static const char *cpucmd[]     = { "dmenu-cpupower", "-c", "-bw", dmenuborders, "-m", dmenumon, "-fn", dmenufont, "-nb", col_bg, "-nf", col_fg, "-sb", col_sel, "-sf", col_selfg, NULL };
 static const char *sessioncmd[] = { "dmenu-session", "-c", "-bw", dmenuborders, "-m", dmenumon, "-fn", dmenufont, "-nb", col_bg, "-nf", col_fg, "-sb", col_sel, "-sf", col_selfg, NULL };
+static const char *localecmd[]  = { "dmenu-locale", "-c", "-bw", dmenuborders, "-m", dmenumon, "-fn", dmenufont, "-nb", col_bg, "-nf", col_fg, "-sb", col_sel, "-sf", col_selfg, NULL };
 static const char *termcmd[]    = { "st", NULL };
 
 static const Key keys[] = {
@@ -92,7 +93,8 @@ static const Key keys[] = {
 	{ MODKEY,                       XK_b,      togglebar,      {0} },
 	{ MODKEY,                       XK_j,      focusstack,     {.i = +1 } },
 	{ MODKEY,                       XK_k,      focusstack,     {.i = -1 } },
-	{ MODKEY,                       XK_i,      incnmaster,     {.i = +1 } },
+	{ MODKEY,                       XK_i,      spawn,          {.v = localecmd } },
+	{ MODKEY|ShiftMask,             XK_i,      incnmaster,     {.i = +1 } },
 	{ MODKEY,                       XK_p,      spawn,          {.v = cpucmd } },
 	{ MODKEY,                       XK_h,      setmfact,       {.f = -0.05} },
 	{ MODKEY,                       XK_l,      setmfact,       {.f = +0.05} },

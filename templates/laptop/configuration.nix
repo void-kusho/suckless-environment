@@ -105,6 +105,12 @@
   #
   # For one program none of this is needed: `LANG=ja_JP.UTF-8 emacs' works
   # as-is, because the locale is generated either way.
+  #
+  # And for your own session, neither is needed: Super+i (dmenu-locale)
+  # writes ~/.config/suckless/locale, which the dwm launcher reads at the
+  # next login, and it reaches any locale in i18n.supportedLocales without
+  # root or a rebuild. This specialisation is for the SYSTEM -- greeter,
+  # TTYs, services -- which no session-level switch can move.
   specialisation = lib.mkForce {
     japanese.configuration = {
       i18n.defaultLocale = lib.mkForce "ja_JP.UTF-8";

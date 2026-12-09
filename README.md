@@ -325,22 +325,72 @@ password).
 
 The desktop is **Japanese**, with English as the fallback for anything
 untranslated (`LANGUAGE=ja:en`; `LANG` alone would fall back to the C locale).
-`ja_JP`, `en_US`, `pt_BR` and `C` are generated, the UI font is Noto Sans
-CJK JP, and slstatus prints 年月日. The reference machine inverts this: its
-host sets English and keeps a `japanese` boot entry.
+`ja_JP`, `en_US`, `pt_BR`, `zh_CN`, `fr_CA`, `it_IT` and `C` are generated,
+the UI font is Noto Sans CJK JP, and slstatus prints 年月日. The reference
+machine inverts this: its host sets English and keeps a `japanese` boot
+entry.
 
-Three different things, and only the last one rebuilds:
+Four different things, and only the last one rebuilds:
 
 | You want | Do |
 |---|---|
 | to type Japanese | nothing — fcitx5 + mozc are on; `Ctrl+Alt+Space` switches, `fcitx5-configtool` configures |
-| one session in English | `LANG=en_US.UTF-8 startx` |
-| the whole system in the other language | pick the other entry in the boot menu, or `sudo /run/current-system/specialisation/<name>/bin/switch-to-configuration switch`, then log out and in |
-| to change the default | `i18n.defaultLocale` in your host, and rebuild |
+| this session in another language | `dmenu-locale`, then log out and in |
+| one program in another language | `LANG=it_IT.UTF-8 thunar` |
+| the whole system, greeter and TTYs included | pick the other entry in the boot menu, or `sudo /run/current-system/specialisation/<name>/bin/switch-to-configuration switch`, then log out and in |
+| another locale on the menu, or a different default | `i18n.supportedLocales` and `i18n.defaultLocale` in your host, and rebuild |
 
-There is no GUI or TUI for the system locale on NixOS, and that is not an
-omission: `/etc/locale.conf` is a store symlink, so `localectl set-locale`
-cannot write it. The specialisation is the NixOS-shaped answer.
+`Super+i` opens `dmenu-locale`. It lists the generated locales, each with its native name, and
+writes the pick to `~/.config/suckless/locale` — plain `KEY=value` lines that
+the dwm launcher sources before it starts anything else. A running session
+keeps the environment it was started with, so the change lands at the next
+login; the notification says so. `(system default)` deletes the file again.
+
+It needs no root, and it changes nothing about the *system*: the greeter, the
+TTYs and every systemd service keep `i18n.defaultLocale`. There is no GUI or
+TUI for that one on NixOS, and that is not an omission — `/etc/locale.conf`
+is a store symlink, so `localectl set-locale` cannot write it. The
+specialisation is the NixOS-shaped answer, and it is a different question
+from "what language is my session in".
+
+The **font follows the language too**, which matters for Chinese: Japanese
+and Simplified Chinese write 国, 漢 and 直 with the same codepoints and
+different strokes, and Noto Sans CJK ships JP and SC as separate faces for
+exactly that reason. A `conf.d` rule keyed on fontconfig's `lang` swaps the
+JP faces for the SC ones in a `zh_CN` session — interface fonts, and the
+per-glyph fallback in dwm, dmenu and st. Measured:
+
+```
+LANG=zh_CN.UTF-8 fc-match sans-serif              Noto Sans CJK JP -> Noto Sans CJK SC
+LANG=zh_CN.UTF-8 fc-match 'Iosevka Nerd Font:charset=56fd'  (国)  -> Noto Sans CJK SC
+LANG=ja_JP.UTF-8 fc-match sans-serif                              -> Noto Sans CJK JP
+```
+
+French gets a rule of its own, for a different bug with the same symptom: a
+Han character in a `fr_CA` session fell through to **Unifont**, because
+Unifont claims every language and Noto Sans CJK JP claims every one of these
+*except* `fr` — fontconfig's `fr.orth` wants U+0178 (Ÿ) and U+02BC (ʼ), and
+the face has neither, so it loses the language comparison. A strongly bound
+append wins it back; a weakly bound one does not.
+
+```
+LANG=fr_CA.UTF-8 fc-match 'Iosevka Nerd Font:charset=56fd'  (国)  Unifont -> Noto Sans CJK JP
+```
+
+The terminal font is untouched: `monospace` still resolves to Iosevka Nerd
+Font Mono in every locale, with the CJK face only behind it, and French
+Latin — Ÿ and ʼ included — still comes from Iosevka.
+
+The rule file is validated with `xmllint` at build time. fontconfig skips a
+malformed conf file and carries on, so a stray `--` inside an XML comment
+takes every rule in it out with one error on a stderr nobody reads. That
+happened once here; `nix flake check` now refuses it instead.
+
+Two things deliberately do not follow the language: the **keyboard**
+(`br/abnt2` on X, `br-abnt2` on the TTYs — a separate set of options, and
+changing the interface language leaves it alone), and the **status-bar date**,
+whose `%Y年%m月%d日` is hardcoded in `slstatus/config.h` and kept
+byte-identical with `origin/artix`.
 
 ### Monitors
 
@@ -406,6 +456,7 @@ TUI where one exists, GUI only where it does not:
 | Theme | `lxappearance` | GUI: GTK theme, icons, cursor, UI font |
 | Monitors | `arandr`, `vrr` | see [Monitors](#monitors) |
 | CPU profile | `Super+p` | `dmenu-cpupower` |
+| Interface language | `Super+i` | `dmenu-locale`; this session, at the next login, see [Language](#language) |
 | Disks | Thunar | click it in the sidebar; udisks2 mounts it |
 | Bootable USB | `nix-shell -p ventoy` | not installed; see [Ventoy](#ventoy) |
 | Mouse, touchpad | — | `services.libinput` in your host, or `xinput` at runtime |
@@ -537,8 +588,9 @@ MODKEY is **Super**.
 | `Super+d` / `Super+Return` | dmenu / st |
 | `Super+e` / `Super+Shift+b` | Thunar / Brave |
 | `Super+v` / `Super+p` | clipboard history / power profile |
+| `Super+i` | interface language (`dmenu-locale`) |
 | `Super+j` `Super+k` | focus down / up the stack |
-| `Super+i` | grow the master area |
+| `Super+Shift+i` | one more window in the master area |
 | `Super+h` `Super+l` | shrink / widen master |
 | `Super+z` | zoom to master |
 | `Super+b` | toggle the bar |
@@ -563,6 +615,7 @@ Plain POSIX C, no configuration file — the backends are in the sources.
 | `brightness-notify` | brightnessctl plus an OSD notification |
 | `dmenu-clipd` / `dmenu-clip` | clipboard daemon and history browser |
 | `dmenu-cpupower` | power profile selector, through `powerprofilesctl`; the outcome is a dunst notification |
+| `dmenu-locale` | interface language for the next session, written to `~/.config/suckless/locale` |
 | `dmenu-session` | lock / logout / reboot / shutdown, through `betterlockscreen` and `systemctl` |
 
 ## Contributing

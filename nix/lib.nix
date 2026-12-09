@@ -23,6 +23,10 @@
   extraMakeFlags ? [ ],
   preInstall ? "",
   postInstall ? "",
+  # `make test' between build and install, for a tool that has a suite.
+  # stdenv's default checkTarget is `check', which no vendored Makefile has.
+  doCheck ? false,
+  checkTarget ? "test",
 }:
 
 stdenv.mkDerivation {
@@ -60,6 +64,7 @@ stdenv.mkDerivation {
 
   enableParallelBuilding = true;
 
+  inherit doCheck checkTarget;
   inherit preInstall postInstall;
 
   # ...and the seatbelt for the same bug. If a binary that was not built
