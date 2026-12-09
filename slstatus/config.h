@@ -4,7 +4,7 @@
 const unsigned int interval = 1000;
 
 /* text to show if no value can be retrieved */
-static const char unknown_str[] = "n/a";
+static const char unknown_str[] = "--";
 
 /* maximum output string length */
 #define MAXLEN 2048
@@ -73,8 +73,8 @@ static const struct arg args[] = {
 	{ ram_used,        "^c#16161e^ | ^c#bb9af7^ ^c#a9b1d6^ %s",         NULL },
 	{ battery_perc,    "^c#16161e^ | ^c#9ece6a^ ^c#a9b1d6^ %s%%",         "BAT1" },
 	{ battery_state,   "^c#a9b1d6^%s",                                     "BAT1" },
-	{ run_command,     "^c#16161e^ | ^c#7dcfff^ ^c#a9b1d6^ %s",           "[ \"$(pamixer --get-mute)\" = 'true' ] && echo 'Muted' || pamixer --get-volume" },
-	{ datetime,        " | %s |",          "%Y年%m月%d日 %H:%M" },
+	{ run_command,     "^c#16161e^ | ^c#7dcfff^ ^c#a9b1d6^ %s",           "[ \"$(pamixer --get-mute)\" = 'true' ] && echo '' || pamixer --get-volume" },
+	{ datetime,        " | %s |",          "%x %H:%M" },
 };
 
 /*

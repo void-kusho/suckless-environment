@@ -1,0 +1,99 @@
+diff --git dwm/dwm.c dwmmod/dwm.c
+index c2fbde1..51e334d 100644
+--- dwm/dwm.c
++++ dwmmod/dwm.c
+@@ -128,8 +128,21 @@ typedef struct {
+ 	void (*arrange)(Monitor *);
+ } Layout;
+ 
++/* One row per interface language, in config.h. The sizes are the counts
++ * config.h declares below -- NumTranslations after the include is what
++ * refuses a build where the two disagree. */
++typedef struct {
++	const char *lang;
++	const char *tags[9];
++	const char *symbols[5];
++} Translation;
++
+ struct Monitor {
+-	char ltsymbol[16];
++	/* 16 upstream, and every symbol in config.h is a WORD rather than the
++	 * usual "[]=" -- "| Lado a lado |" is 15 bytes and "| Decrescente |"
++	 * is another 15. strncpy below truncates without a terminator at
++	 * exactly the buffer size, so the margin is the fix. */
++	char ltsymbol[32];
+ 	float mfact;
+ 	int nmaster;
+ 	int num;
+@@ -204,6 +217,7 @@ static void grabkeys(void);
+ static void incnmaster(const Arg *arg);
+ static void keypress(XEvent *e);
+ static void killclient(const Arg *arg);
++static void localize(void);
+ static void manage(Window w, XWindowAttributes *wa);
+ static void mappingnotify(XEvent *e);
+ static void maprequest(XEvent *e);
+@@ -315,6 +329,12 @@ static Window root, wmcheckwin;
+ /* compile-time check if all tags fit into an unsigned int bit array. */
+ struct NumTags { char limitexceeded[LENGTH(tags) > 31 ? -1 : 1]; };
+ 
++/* ...and that every translation has a name for every tag and every layout.
++ * Without this, adding a tenth tag to config.h would leave localize()
++ * reading one past the end of each row. */
++struct NumTranslations { char limitexceeded[(LENGTH(translations[0].tags) == LENGTH(tags)
++                                          && LENGTH(translations[0].symbols) == LENGTH(layouts)) ? 1 : -1]; };
++
+ /* function implementations */
+ void
+ applyrules(Client *c)
+@@ -1274,6 +1294,42 @@ killclient(const Arg *arg)
+ 	}
+ }
+ 
++/* Tag names and layout symbols for the language this session was started
++ * in. Called before setup(), so the bar is drawn in that language from its
++ * first frame and nothing has to be redrawn.
++ *
++ * LANGUAGE is gettext's priority list -- "pt_BR:pt:en" -- and its first
++ * entry is the interface language, which is the one dmenu-locale writes.
++ * LANG is the fallback for a session that has only that. The match is a
++ * PREFIX, so "pt_BR.UTF-8" finds the "pt" row; the last row in config.h
++ * has an empty prefix, which matches anything and is why this always
++ * finds exactly one.
++ *
++ * A running session keeps the environment it started with, so changing
++ * the language takes effect at the next login -- the same contract
++ * dmenu-locale states when it writes the file. */
++void
++localize(void)
++{
++	const char *lang;
++	size_t i, j;
++
++	if (!(lang = getenv("LANGUAGE")) || !*lang)
++		if (!(lang = getenv("LANG")))
++			lang = "";
++
++	for (i = 0; i < LENGTH(translations); i++) {
++		if (strncmp(lang, translations[i].lang,
++		            strlen(translations[i].lang)))
++			continue;
++		for (j = 0; j < LENGTH(tags); j++)
++			tags[j] = translations[i].tags[j];
++		for (j = 0; j < LENGTH(layouts); j++)
++			layouts[j].symbol = translations[i].symbols[j];
++		return;
++	}
++}
++
+ void
+ manage(Window w, XWindowAttributes *wa)
+ {
+@@ -2668,6 +2724,7 @@ main(int argc, char *argv[])
+ 		die("usage: dwm [-v]");
+ 	if (!setlocale(LC_CTYPE, "") || !XSupportsLocale())
+ 		fputs("warning: no locale support\n", stderr);
++	localize();
+ 	if (!(dpy = XOpenDisplay(NULL)))
+ 		die("dwm: cannot open display");
+ 	checkotherwm();

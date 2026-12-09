@@ -386,11 +386,24 @@ malformed conf file and carries on, so a stray `--` inside an XML comment
 takes every rule in it out with one error on a stderr nobody reads. That
 happened once here; `nix flake check` now refuses it instead.
 
-Two things deliberately do not follow the language: the **keyboard**
+The **status bar** follows it too, in three places:
+
+| Piece | Where | ja_JP | pt_BR |
+|---|---|---|---|
+| the clock | `slstatus/config.h`, `%x %H:%M` | `2026年12月09日 09:27` | `09/12/2026 09:27` |
+| the memory figure | the same `%x` change pulls `LC_NUMERIC` with it | `9.2 Gi` | `9,2 Gi` |
+| the tags and the layout name | `translations` in `dwm/config.h` | `一 二 三 … \| 螺旋 \|` | `1 2 3 … \| Espiral \|` |
+
+Neither is free: slstatus never called `setlocale`, so `%x` was frozen at
+the C locale's `12/09/26` whatever the session exported, and dwm's tag
+names are a compile-time array. Both are one small patch, recorded in the
+tool's own `patches/` directory, and both read the environment the dwm
+launcher exports — so the bar is drawn in the new language from the first
+frame after the next login, with nothing to restart.
+
+One thing deliberately does not follow the language: the **keyboard**
 (`br/abnt2` on X, `br-abnt2` on the TTYs — a separate set of options, and
-changing the interface language leaves it alone), and the **status-bar date**,
-whose `%Y年%m月%d日` is hardcoded in `slstatus/config.h` and kept
-byte-identical with `origin/artix`.
+changing the interface language leaves it alone).
 
 ### Monitors
 

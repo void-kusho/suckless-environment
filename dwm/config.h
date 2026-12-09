@@ -35,6 +35,10 @@ static const char *colors[][3]      = {
 };
 
 /* tagging */
+/* Tag names, and the ones the bar starts with: the desktop's declared
+ * default locale is ja_JP (nix/module.nix), so these are what a session
+ * with no language of its own shows. localize() in dwm.c replaces them at
+ * startup from the table at the bottom of this file. */
 static const char *tags[] = { "一", "二", "三", "四", "五", "六", "七", "八", "九" };
 
 static const Rule rules[] = {
@@ -55,13 +59,51 @@ static const int lockfullscreen = 1; /* 1 will force focus on the fullscreen win
 static const int refreshrate = 120;  /* refresh rate (per second) for client move/resize */
 
 #include "fibonacci.c"
-static const Layout layouts[] = {
+/* NOT const: localize() in dwm.c rewrites `symbol' for the session's
+ * language. The arrange functions never move. */
+static Layout layouts[] = {
 	/* symbol     arrange function */
 	{ "| Spiral |",      spiral },
 	{ "| Title |",      tile },    /* first entry is default */
 	{ "| Float |",      NULL },    /* no layout function means floating behavior */
 	{ "| Monocle |",      monocle },
 	{ "| Dwindle |",      dwindle },
+};
+
+/* The bar in the language the session was started in.
+ *
+ * One row per language, `lang' matched as a prefix of LANGUAGE's first
+ * entry (or of LANG): "pt" catches pt_BR and pt_PT alike. The LAST row
+ * has an empty prefix, which matches anything -- it is the fallback, and
+ * any row after it would be unreachable.
+ *
+ * The tags are numerals either way; which numerals is the whole point.
+ * CJK digits read as digits in ja and zh and as decoration anywhere else,
+ * and 1-9 reads as digits everywhere -- so the split is by script, not by
+ * language. The layout names are words, and they are what the bar shows
+ * beside them.
+ *
+ * Keep a symbol under 31 bytes: it is copied into Monitor.ltsymbol, which
+ * dwm.c sizes at 32 for exactly this. Accented and CJK characters are two
+ * and three bytes each, not one.
+ *
+ * A language added here needs nothing else in this file -- but it does
+ * need its locale generated, in i18n.supportedLocales (nix/module.nix),
+ * or dmenu-locale will never offer it. */
+static const Translation translations[] = {
+	/* lang   tags                                                    layout symbols: spiral, tile, float, monocle, dwindle */
+	{ "ja", { "一", "二", "三", "四", "五", "六", "七", "八", "九" },
+	        { "| 螺旋 |", "| 並列 |", "| 浮遊 |", "| 単窓 |", "| 漸減 |" } },
+	{ "zh", { "一", "二", "三", "四", "五", "六", "七", "八", "九" },
+	        { "| 螺旋 |", "| 平铺 |", "| 浮动 |", "| 全屏 |", "| 递减 |" } },
+	{ "pt", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Espiral |", "| Lado a lado |", "| Flutuante |", "| Monóculo |", "| Decrescente |" } },
+	{ "fr", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Spirale |", "| Mosaïque |", "| Flottant |", "| Monocle |", "| Décroît |" } },
+	{ "it", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Spirale |", "| Affiancato |", "| Flottante |", "| Monocolo |", "| Calante |" } },
+	{ "",   { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Spiral |", "| Tile |", "| Float |", "| Monocle |", "| Dwindle |" } },
 };
 
 /* key definitions */

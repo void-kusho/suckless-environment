@@ -1,0 +1,30 @@
+diff --git slstatus/slstatus.c slstatusmod/slstatus.c
+index 16d88fe..77a9155 100644
+--- slstatus/slstatus.c
++++ slstatusmod/slstatus.c
+@@ -1,5 +1,6 @@
+ /* See LICENSE file for copyright and license details. */
+ #include <errno.h>
++#include <locale.h>
+ #include <signal.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -72,6 +73,18 @@ main(int argc, char *argv[])
+ 	if (argc)
+ 		usage();
+ 
++	/* Follow the session's locale instead of C. Without this the clock in
++	 * config.h cannot be locale-driven at all: strftime formats the
++	 * LOCALE'S date with %x, and in the C locale %x is always 12/09/26.
++	 * The session exports LANG and LC_TIME before starting this (see the
++	 * dwm launcher in nix/module.nix), which is what "" reads.
++	 *
++	 * LC_ALL and not LC_TIME alone, deliberately: it also moves LC_NUMERIC,
++	 * so the memory figure prints 8,7 Gi in pt_BR and 8.7 Gi in en_US --
++	 * the decimal mark is as much part of the language as the date order.
++	 * LC_TIME alone is the one-word change that keeps the dot everywhere. */
++	setlocale(LC_ALL, "");
++
+ 	memset(&act, 0, sizeof(act));
+ 	act.sa_handler = terminate;
+ 	sigaction(SIGINT,  &act, NULL);
