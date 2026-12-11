@@ -1,0 +1,58 @@
+From: suckless-environment <nixos-wayland>
+Subject: [PATCH] the locked session's backdrop, from config.h
+
+setup() creates the rectangle the compositor paints behind a lock client
+with its colour written in place:
+
+    locked_bg = wlr_scene_rect_create(layers[LyrBlock], sgeom.width,
+            sgeom.height, (float [4]){0.1f, 0.1f, 0.1f, 1.0f});
+
+That is #1a1a1a, and it is not a colour anybody chose for this desktop.
+It is also not invisible.  locked_bg lives on LyrBlock, above every
+client, and it is what the screen shows
+
+  * for the frames between ext-session-lock-v1's `locked' event and the
+    lock client's first commit -- dwl enables the rectangle in
+    locksession(), before any lock surface exists;
+  * on an output the lock client has not drawn to;
+  * for as long as the lock holds after that client dies, which is the
+    whole point of locking through the compositor rather than with
+    i3lock.
+
+So the lock screen has a background that belongs to no palette, in a
+theme whose greys are declared in seven files and moved together.  This
+makes it an ordinary config.h entry.
+
+config.def.h keeps dwl's own value, written as the same float literal and
+not through COLOR(): 0.1f is 25.5/255, which no hex triple can express --
+COLOR(0x1a1a1aff) would be 0.10196f.  A build with the stock config is
+byte-for-byte unchanged.  fullscreen_bg is declared the same way two lines
+below, for the same reason.
+
+Applies on top of bar + snail + dwindle + adaptive-sync + locale + cursor
++ bar-xytonode, against dwl 0.9.
+---
+--- a/config.def.h
++++ b/config.def.h
+@@ -16,6 +16,10 @@ static const char *fonts[]                 = {"monospace:size=10"};
+ static const char *cursor_theme            = NULL;
+ static const unsigned int cursor_size      = 24;
+ static const float rootcolor[]             = COLOR(0x000000ff);
++/* The backdrop of a locked session: what the compositor itself paints
++ * behind the lock client, and all there is to see if that client never
++ * draws or dies. 0.1 grey was dwl's hardcoded value. */
++static const float lockcolor[]             = {0.1f, 0.1f, 0.1f, 1.0f};
+ /* This conforms to the xdg-protocol. Set the alpha to zero to restore the old behavior */
+ static const float fullscreen_bg[]         = {0.0f, 0.0f, 0.0f, 1.0f}; /* You can also use glsl colors */
+ static uint32_t colors[][3]                = {
+--- a/dwl.c
++++ b/dwl.c
+@@ -3024,7 +3024,7 @@ setup(void)
+ 	session_lock_mgr = wlr_session_lock_manager_v1_create(dpy);
+ 	wl_signal_add(&session_lock_mgr->events.new_lock, &new_session_lock);
+ 	locked_bg = wlr_scene_rect_create(layers[LyrBlock], sgeom.width, sgeom.height,
+-			(float [4]){0.1f, 0.1f, 0.1f, 1.0f});
++			lockcolor);
+ 	wlr_scene_node_set_enabled(&locked_bg->node, 0);
+ 
+ 	foreign_toplevel_list = wlr_ext_foreign_toplevel_list_v1_create(dpy,1);

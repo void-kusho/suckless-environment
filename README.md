@@ -335,9 +335,10 @@ rm -rf ~/.config/doom     # dead weight — see Doom Emacs below
 - **Icons and cursors.** The defaults are Papirus (grey) and Adwaita, both
   installed. Personal sets go in `~/.local/share/icons`; `lxappearance`
   switches.
-- **Nothing to pre-render for the lock screen.** `swaylock` draws a solid
-  field and needs no cached image — the step `betterlockscreen` required
-  on X11 is gone.
+- **Nothing to pre-render for the lock screen.** The blurred wallpaper it
+  shows is built by Nix from `programs.suckless-environment.wallpaper`, so
+  the `betterlockscreen -u` step X11 needed after every wallpaper change is
+  gone: change the wallpaper, rebuild, and the lock screen follows.
 
 ### When something goes wrong
 
@@ -644,6 +645,7 @@ different sources:
 | GTK 3 and GTK 4 apps | `programs.dconf` → `org/gnome/desktop/interface`, plus `/etc/xdg/gtk-{3,4}.0/settings.ini` | Thunar, blueman, Brave's dialogs, lxappearance |
 | Qt apps | `qt.platformTheme` | `fcitx5-configtool` |
 | the TTYs and the Ly greeter | `console.colors` | the kernel's VT |
+| the lock screen | `swaylock`'s own flags, in `nix/module.nix` | swaylock |
 
 The dconf half is not redundant with the settings file — it is the half
 that works. A GTK 3 window with only `settings.ini` set came up in Adwaita
@@ -657,6 +659,29 @@ by writing the user's own `~/.config/gtk-3.0/settings.ini`.
 quantises 24-bit values down to them, so Ly's true-colour settings were
 being discarded until the palette itself was repainted. It is passed as
 kernel parameters, which means **it takes a reboot, not a logout**.
+
+**The lock screen** is the wallpaper, blurred and darkened, with one ring on
+a field of `#151515`. The blur is computed by Nix at build time — swaylock
+cannot blur anything itself, `--effect-blur` belongs to a fork — and the
+darkening is 40 % of the field mixed in, which is the first step at which
+every colour the lock screen uses clears 3:1 against the worst pixel under
+the ring. The ring carries the state and the field never changes, the same
+way `dunstrc` tells urgency with the frame and not the text:
+
+| | ring | means |
+|---|---|---|
+| at rest, typing | `#b4b4b4` | locked, waiting |
+| a key, a backspace | `#ffffff`, `#c67777` | the segment you just typed |
+| cleared | `#8a8a8a` | the field is empty again |
+| verifying | `#ffffff` | PAM is deciding |
+| wrong, Caps Lock | `#c67777` | the one non-grey, as everywhere else |
+
+All thirty of swaylock's colours are set, because the ones you leave alone
+keep defaults that belong to no palette here — its stock resting ring is
+`#337D00`. They are flags on a wrapper and not a config file: swaylock's
+system-wide config path is inside its own store path, so there is no
+`/etc/swaylock` to write. `swaylock` on `PATH` *is* that wrapper, so a lock
+from the menu, from the idle timer, or typed by hand all look the same.
 
 Two things no configuration can reach. **libadwaita applications** ignore
 custom GTK themes by design and follow only the dark/light preference, so

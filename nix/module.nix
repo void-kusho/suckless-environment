@@ -41,6 +41,152 @@ let
 
   packages = import ./packages.nix { inherit pkgs; };
 
+  # The lock screen's image: the wallpaper, blurred and darkened, computed
+  # at BUILD time.
+  #
+  # swaylock 1.8.5 cannot blur anything. `--effect-blur' belongs to
+  # swaylock-effects, which is a fork; upstream's options stop at --image
+  # and --scaling. So the blur is baked into the file rather than asked for
+  # at runtime, and Nix computes it once instead of the CPU computing it at
+  # every lock.
+  #
+  # Neither number was chosen by eye. Both were measured on this image:
+  #
+  #   -blur 0x32     a Gaussian at sigma 32. Mean edge energy over the
+  #                  1920x1080 frame falls 6.005 -> 0.391 and the strongest
+  #                  edge left is 35/255, so no detail survives -- the
+  #                  spider is a shape and not a picture.
+  #   -colorize 40%  40 % of #151515 mixed in. The indicator is drawn at the
+  #                  CENTRE of each output, and the centre of this image is
+  #                  the emblem: white, luminance 1.0, which is why the
+  #                  unblurred wallpaper puts a white ring at 1.00:1 against
+  #                  what is behind it. Measured over the annulus the ring
+  #                  occupies (r 70..82 px) at the WORST pixel, 40 % is the
+  #                  first step at which every colour this lock screen uses
+  #                  clears 3:1 -- #8a8a8a 3.13:1, #c67777 3.25:1, #b4b4b4
+  #                  5.22:1, #ffffff 10.81:1 -- and the resting ring clears
+  #                  the 4.5:1 floor for text. At 30 % #8a8a8a is 2.81:1.
+  #
+  # imagemagick is a nativeBuildInput of this one derivation and so is not
+  # in the system closure; what the system references is the PNG.
+  lockImage =
+    pkgs.runCommand "dwl-lock-wallpaper.png"
+      {
+        nativeBuildInputs = [ pkgs.imagemagick ];
+      }
+      ''
+        magick ${cfg.wallpaper} -blur 0x32 -fill '#151515' -colorize 40% png24:$out
+      '';
+
+  # Every colour swaylock takes, and the two sizes.
+  #
+  # All of them, deliberately. A slot left alone keeps a default that
+  # belongs to no palette here, and swaylock has thirty: its resting ring is
+  # #337D00, its text #E5A445, its "wrong" ring #7D3300 and its background
+  # #A3A3A3. That is the same trap the bemenu shim recorded, where the
+  # prompt measured #005577 on a desktop whose brightest colour is #ffffff.
+  #
+  # The STATE is told by the RING and never by the field -- the same
+  # division dunstrc makes, where urgency is the frame and not the text. So
+  # the five inside-colours are one colour, and the ring carries all five
+  # meanings.
+  lockArgs = [
+    # The field: what shows where the image does not reach, and before it
+    # is loaded. dwl paints the same value one layer below it, from
+    # `lockcolor' in dwl/config.h.
+    "--color 151515"
+
+    # 72/8 against upstream's 50/10, for the reason the cursor is 32
+    # against upstream's 24: on this desktop the ring is the only thing on
+    # the screen, and the stock size was picked for nobody in particular.
+    "--indicator-radius 72"
+    "--indicator-thickness 8"
+    # Caps Lock on the indicator -- without it the two caps-lock colours
+    # below can never appear, and a wrong password is all you learn.
+    "--indicator-caps-lock"
+    # Draw the ring at rest, not only while a key is down. Upstream hides it
+    # until the first keystroke, which on this wallpaper leaves a screen with
+    # nothing on it at all -- no ring, no prompt, no cursor -- so a locked
+    # session and a sleeping monitor look alike, and the theme is invisible
+    # until you have already typed into it.
+    "--indicator-idle-visible"
+
+    # swaylock draws text through cairo's toy API
+    # (cairo_select_font_face, render.c:124) and not pango, so this is a
+    # family name with no fallback chain behind it. Everything it draws is
+    # Latin -- "Caps Lock", a failed-attempt count, a layout name -- which
+    # Iosevka covers. --font-size is left at 0, which means radius/3, so
+    # the 72 above sizes the text too.
+    ''--font "Iosevka Nerd Font"''
+
+    # The field, in all five states.
+    "--inside-color 151515"
+    "--inside-clear-color 151515"
+    "--inside-caps-lock-color 151515"
+    "--inside-ver-color 151515"
+    "--inside-wrong-color 151515"
+    # The line between field and ring takes the field's colour, so there
+    # is no third grey in between.
+    "--line-uses-inside"
+
+    # The ring, which is where the state is.
+    "--ring-color b4b4b4" # at rest and typing: the abdomen, 5.22:1
+    "--ring-clear-color 8a8a8a" # cleared: the inked edge, recedes
+    "--ring-ver-color ffffff" # verifying: the emblem, brightest moment
+    "--ring-caps-lock-color c67777" # a warning
+    "--ring-wrong-color c67777" # denied -- the one non-grey, as always
+
+    # Text on the field: body grey, 8.81:1, and urgent where the ring is.
+    "--text-color b4b4b4"
+    "--text-clear-color b4b4b4"
+    "--text-ver-color b4b4b4"
+    "--text-caps-lock-color c67777" # 5.49:1 on the field
+    "--text-wrong-color c67777"
+
+    # The per-keystroke segments drawn over the ring: white for a key,
+    # urgent for a backspace, and the field between them.
+    "--key-hl-color ffffff"
+    "--bs-hl-color c67777"
+    "--caps-lock-key-hl-color ffffff"
+    "--caps-lock-bs-hl-color c67777"
+    "--separator-color 151515"
+
+    # The keyboard-layout box. Only shown with -k, which nothing here
+    # passes; themed anyway, so it cannot turn up in swaylock's colours.
+    "--layout-bg-color 151515"
+    "--layout-border-color 8a8a8a"
+    "--layout-text-color b4b4b4"
+  ]
+  ++ lib.optionals (cfg.wallpaper != null) [
+    "--image ${lockImage}"
+    # fill is already swaylock's default (main.c:1098); passed anyway,
+    # because the one thing you cannot see going wrong is a default that
+    # moved.
+    "--scaling fill"
+  ];
+
+  # The lock screen.
+  #
+  # Themed through a WRAPPER and not a config file, and that is not a
+  # preference. swaylock reads $XDG_CONFIG_HOME/swaylock/config,
+  # ~/.swaylock/config and SYSCONFDIR/swaylock/config -- and on a Nix build
+  # the third one is $out/etc/swaylock/config, inside the package's own
+  # store path, under its hash. There is no /etc/swaylock for a NixOS module
+  # to write into, so a system-wide lock theme has to be argv. (Read out of
+  # the binary with `strings': all three paths are in there and the system
+  # one is the store's.)
+  #
+  # Installed AS `swaylock', with pkgs.swaylock itself left out of
+  # systemPackages -- two packages offering the same bin/ name collide.
+  # dmenu-session and swayidle both spawn `swaylock' by name and neither has
+  # to learn about any of this, and a `swaylock' typed by hand is themed
+  # too. "$@" is last, so a flag passed by hand still wins.
+  swaylock-themed = pkgs.writeShellScriptBin "swaylock" ''
+    exec ${pkgs.swaylock}/bin/swaylock \
+      ${lib.concatStringsSep " \\\n      " lockArgs} \
+      "$@"
+  '';
+
   # What runs INSIDE the session, once the compositor is up.
   #
   # This is a separate script and not a few lines of the launcher because
@@ -93,7 +239,7 @@ let
     # session locked instead of falling open, which was never true of
     # i3lock on X11.
     start_daemon ${pkgs.swayidle}/bin/swayidle -w \
-      timeout 600 '${pkgs.swaylock}/bin/swaylock -f'
+      timeout 600 '${swaylock-themed}/bin/swaylock -f'
 
     # Battery monitor: 30 second tick, as on the X11 branch.
     (
@@ -367,7 +513,10 @@ in
         slurp
         swaybg # wallpaper (a layer-shell surface, held by the daemon)
         swayidle # idle timer
-        swaylock # the lock screen dmenu-session spawns
+        # The lock screen dmenu-session and swayidle spawn, as `swaylock'.
+        # pkgs.swaylock is NOT here: the wrapper carries its name, and the
+        # theme with it. See swaylock-themed above.
+        swaylock-themed
         wlr-randr # monitor modes, from the autostart hook
         # wlrctl: the pointer warp the autostart hook used xdotool for. It
         # drives the virtual-pointer protocol, which dwl implements

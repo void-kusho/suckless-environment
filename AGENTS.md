@@ -8,7 +8,7 @@ the commit that made it, so `git log` is the record.
 ## What this is
 
 A Wayland suckless desktop — dwl 0.9 (bar, snail, dwindle, adaptive-sync,
-locale, cursor),
+locale, cursor, lockcolor),
 foot, bemenu behind a dmenu shim, slstatus 1.1, a C utility suite, Doom
 Emacs — declared for **NixOS** as a flake. The compositor IS the display
 server; there is no X server, and XWayland is compiled into dwl for the
@@ -84,7 +84,7 @@ warns about was found by booting or driving the session, not by reading.
 
 | Path | Owns | Never contains |
 |---|---|---|
-| `dwl/` | the compositor: vendored dwl 0.9, its `config.h`, its seven patches | a host fact |
+| `dwl/` | the compositor: vendored dwl 0.9, its `config.h`, its eight patches | a host fact |
 | `foot/foot.ini` | the terminal, in place of `st/config.h` | — |
 | `utils/dmenu-shim/` | `dmenu` → `bemenu` translation, and the two desktop-entry scripts, as shell | C |
 | `nix/module.nix` | the desktop: `programs.suckless-environment`, the `dwl-session` launcher and the `dwl-autostart` script it passes to `dwl -s`, fonts, fcitx5/mozc, Ly, nix-ld, `/etc/xdg` files | a disk, a user, a hostname |
@@ -155,7 +155,8 @@ When the host and the template drift, the host is right.
 - **The palette is in seven files, and one of them hides from grep.** The
   symbiote greys are declared in `dwl/config.h` (the reference, with the
   measurements), `foot/foot.ini`, `dunst/dunstrc`, `tmux/tmux.conf`,
-  `doom/config.el`, `nix/module.nix` (Ly's own options AND `console.colors`)
+  `doom/config.el`, `nix/module.nix` (Ly's own options, `console.colors`
+  AND all thirty of swaylock's colours in `lockArgs`)
   and `bash/bashrc`. The last one writes them as **decimal** SGR triples —
   `38;2;180;180;180` — so `grep b4b4b4` across the tree returns six files
   and a clean conscience, and the prompt keeps the old value. Found exactly
@@ -223,6 +224,36 @@ When the host and the template drift, the host is right.
   for more `pkill` only for something outside that group, which slstatus
   was. And ly sends SIGTERM to the session's DIRECT child, which is now the
   launcher and no longer dwl, so the launcher forwards it.
+
+- **The lock screen can only be themed through argv.** swaylock reads
+  `$XDG_CONFIG_HOME/swaylock/config`, `~/.swaylock/config` and
+  `SYSCONFDIR/swaylock/config` — and on a Nix build the last one is
+  `$out/etc/swaylock/config`, inside the package's own store path, under
+  its hash. There is no `/etc/swaylock` for a module to write, so
+  `nix/module.nix` installs a wrapper named `swaylock` in place of
+  `pkgs.swaylock` (two packages with the same `bin/` name collide) and
+  `dmenu-session` and swayidle both just spawn `swaylock`. Every one of its
+  thirty colours is set: a slot left alone keeps a default from no palette
+  here, exactly as the bemenu prompt did. swaylock also cannot blur —
+  `--effect-blur` is swaylock-effects, a fork — so the blurred wallpaper is
+  a build-time derivation, and its two numbers were MEASURED: at sigma 32
+  mean edge energy falls 6.005 → 0.391, and 40 % of `#151515` mixed in is
+  the first step at which every colour used clears 3:1 against the
+  brightest pixel under the ring. The emblem is white and the ring is drawn
+  over the centre of the output, which is where the emblem is: unblurred,
+  that is a white ring at 1.00:1.
+
+- **`pgrep -x` cannot see a wrapped package, and `pgrep -f` sees too much.**
+  `dmenu-session` guarded against a duplicate lock with
+  `pgrep -x swaylock`, which could never match: nixpkgs wraps swaylock, so
+  the process is `.swaylock-wrapp` — `.swaylock-wrapped` cut to the 15 of
+  `TASK_COMM_LEN`, the same trap `start_daemon` records for dunst. The
+  obvious repair is worse: swayidle's own command line carries the word
+  swaylock, because the lock command is an argument to it, so a `pgrep -f`
+  guard matches the idle timer and the screen never locks at all. The guard
+  is gone — on `ext-session-lock-v1` the COMPOSITOR refuses a second lock
+  (`locksession()` destroys it, the client is sent `finished`, swaylock
+  exits 2), so locks cannot stack the way two i3locks could.
 
 - **Session state** (monitor MODE, pointer warp) lives in
   `~/.config/suckless/autostart.sh`, never in `nix/`. The POSITION of each

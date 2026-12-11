@@ -16,6 +16,10 @@ static const char *fonts[]                 = {"monospace:size=10"};
 static const char *cursor_theme            = NULL;
 static const unsigned int cursor_size      = 24;
 static const float rootcolor[]             = COLOR(0x000000ff);
+/* The backdrop of a locked session: what the compositor itself paints
+ * behind the lock client, and all there is to see if that client never
+ * draws or dies. 0.1 grey was dwl's hardcoded value. */
+static const float lockcolor[]             = {0.1f, 0.1f, 0.1f, 1.0f};
 /* This conforms to the xdg-protocol. Set the alpha to zero to restore the old behavior */
 static const float fullscreen_bg[]         = {0.0f, 0.0f, 0.0f, 1.0f}; /* You can also use glsl colors */
 static uint32_t colors[][3]                = {

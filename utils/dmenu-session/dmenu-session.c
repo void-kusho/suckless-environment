@@ -41,15 +41,36 @@ action_lock(void)
 	 * it; this is the same trap i3lock had.
 	 *
 	 * No DISPLAY check: there is no DISPLAY, and demanding one is what
-	 * made the X11 version refuse to run here at all. */
-	const char *pgrep_cmd[] = { "pgrep", "-x", "swaylock", NULL };
+	 * made the X11 version refuse to run here at all.
+	 *
+	 * Spawned by NAME, not by store path, and with no flags but -f: the
+	 * theme, the blurred image and all thirty of swaylock's colours live
+	 * in the `swaylock' on PATH, which nix/module.nix installs as a
+	 * wrapper in place of the package itself. Nothing here has to know.
+	 *
+	 * And no duplicate-instance guard. There was one --
+	 *
+	 *     const char *pgrep_cmd[] = { "pgrep", "-x", "swaylock", NULL };
+	 *     if (exec_wait(pgrep_cmd) == 0)
+	 *             return;
+	 *
+	 * -- and it was two kinds of dead at once.
+	 *
+	 * It could never match. comm holds the basename of the file that was
+	 * EXEC'd, and nixpkgs ships swaylock behind a wrapper, so the process
+	 * on this system is `.swaylock-wrapp': ".swaylock-wrapped" cut to the
+	 * 15 of TASK_COMM_LEN. That is the same trap dwl-autostart's
+	 * start_daemon records for dunst. Widening the pattern would be the
+	 * wrong fix -- swayidle's own command line carries the word swaylock,
+	 * because the lock command is an argument to it, so a `pgrep -f'
+	 * guard matches the idle timer and the screen never locks at all.
+	 *
+	 * And there is nothing left to guard. On ext-session-lock-v1 a second
+	 * lock is refused by the COMPOSITOR: locksession() destroys the new
+	 * object while one is held (dwl.c), the client is sent `finished', and
+	 * swaylock exits 2 with "Failed to lock session" (its main.c:243).
+	 * Locks cannot stack here the way two i3locks could. */
 	const char *lock_cmd[] = { "swaylock", "-f", NULL };
-
-	/* Prevent duplicate lock instances. -x is safe where betterlockscreen
-	 * needed -f: "swaylock" is 8 characters, inside the 15-character comm
-	 * field (TASK_COMM_LEN). */
-	if (exec_wait(pgrep_cmd) == 0)
-		return;
 
 	exec_detach(lock_cmd);
 }

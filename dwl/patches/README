@@ -40,6 +40,14 @@ Patches applied to dwl 0.9, in this exact order (see nix/packages.nix):
                       it was found later, by the crash it causes; fold it
                       into 1 at the next rebase.  See its header.
 
+  8. dwl-lockcolor-20261211-0.9.diff
+                      the locked session's backdrop as a config.h entry.
+                      NOT from the collection -- written here.  dwl 0.9
+                      hardcodes #1a1a1a for the rectangle it paints behind
+                      a lock client, which is an eighth place for a grey in
+                      a palette kept in seven, and it is on screen before
+                      swaylock's first frame and after swaylock dies.
+
 The first three are rebases, and none of them is upstream's file verbatim.  What
 was taken from the collection (codeberg.org/dwl/dwl-patches at 16c5943) and
 what had to be redone:
@@ -108,9 +116,10 @@ not a coordinate, so slam the cursor against an edge rather than computing
 one, and confirm where it landed with `grim -c'.  Motion alone did not
 always reproduce it; the click did, every time.
 
-dwl/config.h is written against the RESULT of all five and will not compile
-without them -- it declares `translations', which only 5 gives a type to,
-and an adaptive-sync column that only 4 gives a field to.
+dwl/config.h is written against the RESULT of all eight and will not compile
+without them -- it declares `translations', which only 5 gives a type to, an
+adaptive-sync column that only 4 gives a field to, and a `lockcolor' that
+only 8 reads.
 
 Not applied, and why:
 

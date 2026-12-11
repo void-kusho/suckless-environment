@@ -105,6 +105,15 @@ static const unsigned int cursor_size      = 32;
 #define SYM_URGENT  0xc67777ff /* the only non-grey */
 
 static const float rootcolor[]             = COLOR(SYM_BLACK);
+/*
+ * The locked session's backdrop -- the compositor's own rectangle behind the
+ * lock client, on LyrBlock, and the ONLY thing on screen if swaylock has not
+ * drawn its first frame yet, is absent from an output, or dies while the lock
+ * holds. dwl 0.9 hardcoded {0.1f, 0.1f, 0.1f, 1.0f}: #1a1a1a, which is an
+ * eighth place for a grey in a palette that keeps them in seven and moves
+ * them together. It is the field, like every other background here.
+ */
+static const float lockcolor[]             = COLOR(SYM_BLACK);
 /* This conforms to the xdg-protocol. Set the alpha to zero to restore the old behavior */
 static const float fullscreen_bg[]         = {0.0f, 0.0f, 0.0f, 1.0f};
 static uint32_t colors[][3]                = {
