@@ -807,6 +807,18 @@ MODKEY is **Super**.
 | `Ctrl+Alt+Delete` | session menu (lock / logout / reboot / shutdown) |
 | `Super+Shift+q` | quit dwl |
 
+**A window joins the layout next to the master, never in it** — both when it
+opens and when `Super+Shift+,`/`.` sends it to another monitor. Whatever is
+in the master pane stays there; the arriving window takes the largest free
+slot and the older ones move one step further in. `Super+z` is how a window
+reaches the master. This is dwm's `attachaside` behaviour, which dwl does
+not have on its own: it inserts every new client at the front of its list,
+which the layouts draw as the master, and moving a window between monitors
+reorders nothing at all — so a window opened in 螺旋 used to take the big
+left pane, and one sent across took the other monitor's.
+`dwl/patches/dwl-attachaside-*.diff` carries it across. With a single
+output `Super+Shift+,` stays a no-op, as it always was.
+
 ## Utilities (`utils/`)
 
 Plain POSIX C, no configuration file — the backends are in the sources.

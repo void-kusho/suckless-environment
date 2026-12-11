@@ -8,7 +8,7 @@ the commit that made it, so `git log` is the record.
 ## What this is
 
 A Wayland suckless desktop — dwl 0.9 (bar, snail, dwindle, adaptive-sync,
-locale, cursor, lockcolor),
+locale, cursor, lockcolor, attachaside),
 foot, bemenu behind a dmenu shim, slstatus 1.1, a C utility suite, Doom
 Emacs — declared for **NixOS** as a flake. The compositor IS the display
 server; there is no X server, and XWayland is compiled into dwl for the
@@ -84,7 +84,7 @@ warns about was found by booting or driving the session, not by reading.
 
 | Path | Owns | Never contains |
 |---|---|---|
-| `dwl/` | the compositor: vendored dwl 0.9, its `config.h`, its eight patches | a host fact |
+| `dwl/` | the compositor: vendored dwl 0.9, its `config.h`, its nine patches | a host fact |
 | `foot/foot.ini` | the terminal, in place of `st/config.h` | — |
 | `utils/dmenu-shim/` | `dmenu` → `bemenu` translation, and the two desktop-entry scripts, as shell | C |
 | `nix/module.nix` | the desktop: `programs.suckless-environment`, the `dwl-session` launcher and the `dwl-autostart` script it passes to `dwl -s`, fonts, fcitx5/mozc, Ly, nix-ld, `/etc/xdg` files | a disk, a user, a hostname |
@@ -254,6 +254,51 @@ When the host and the template drift, the host is right.
   is gone — on `ext-session-lock-v1` the COMPOSITOR refuses a second lock
   (`locksession()` destroys it, the client is sent `finished`, swaylock
   exits 2), so locks cannot stack the way two i3locks could.
+
+- **A dwm behaviour the port dropped is invisible in a diff, because there
+  is nothing to diff against.** dwl's `mapnotify()` does
+  `wl_list_insert(&clients, &c->link)` — the FRONT of the list, which every
+  layout here draws as the master — while dwm has called `attachaside()`
+  since this repository's `nixos` branch was built, so a new window there
+  never takes the master. Nothing in the port is wrong on its own terms and
+  nothing warns: dwl simply never had the patch. It surfaced as "new
+  windows always open on the left and push everything down the spiral", and
+  `dwl-attachaside-*.diff` is the answer. When something about the Wayland
+  desktop feels wrong rather than broken, check `dwm/dwm.c` for a patch that
+  was never carried across — `dwm/patches/` is the list of what to look for.
+
+  It is in `mapnotify()` and `tagmon()` and deliberately NOT in `setmon()`,
+  which would cover both for free: `closemon()` and `updatemons()` call
+  `setmon()` from inside `wl_list_for_each(c, &clients, link)`, and
+  attaching aside moves `c` within that very list, which walks a plain
+  for_each into the list from wherever `c` landed. dwm has the same split
+  for the same reason. `tagmon()` also needs a guard `sendmon()` does not:
+  `dirtomon()` cannot fail, it falls back to `selmon`, so on a single
+  output the window is sent to the monitor it is already on.
+
+  Where a window LANDS is cheap to measure and needs no screen, with the
+  headless recipe in `dwl/patches/README` and one terminal per window in a
+  different colour:
+
+      foot -o colors.background=882222 -T win1 sh -c 'sleep 600' &
+
+  Open them a couple of seconds apart, `grim` after each, and read which
+  pane holds which colour. Four terminals told the whole story twice: before
+  the patch window 4 held the master and window 1 had been pushed into a
+  small inner slot; after it window 1 keeps the master and window 4 takes
+  the largest free slot in the spiral.
+
+  The same recipe reaches the rest of the compositor. `WLR_HEADLESS_OUTPUTS=2`
+  gives two monitors, `grim -o HEADLESS-1` captures one of them (they are
+  not laid out in the order their names suggest — read the screenshots, do
+  not assume), and **a keybinding can be driven**:
+  `wlrctl keyboard type , modifiers SUPER,SHIFT` fires `Super+Shift+,`.
+  That works because dwl 0.9 checks BOTH the unshifted and the shifted
+  keysym of a keycode (`keypress()`), which is also why `config.h` can bind
+  `XKB_KEY_comma` with Shift rather than `XKB_KEY_less`. For a change that
+  should do NOTHING, `compare -metric AE` two frames and read the bounding
+  box of what differs: a 7x22 box is one terminal's cursor cell, not a
+  layout.
 
 - **Session state** (monitor MODE, pointer warp) lives in
   `~/.config/suckless/autostart.sh`, never in `nix/`. The POSITION of each

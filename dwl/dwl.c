@@ -313,6 +313,7 @@ static void arrange(Monitor *m);
 static void arrangelayer(Monitor *m, struct wl_list *list,
 		struct wlr_box *usable_area, int exclusive);
 static void arrangelayers(Monitor *m);
+static void attachaside(Client *c);
 static void axisnotify(struct wl_listener *listener, void *data);
 static bool baracceptsinput(struct wlr_scene_buffer *buffer, double *sx, double *sy);
 static void bufdestroy(struct wlr_buffer *buffer);
@@ -383,6 +384,7 @@ static void motionnotify(uint32_t time, struct wlr_input_device *device, double 
 		double sy, double sx_unaccel, double sy_unaccel);
 static void motionrelative(struct wl_listener *listener, void *data);
 static void moveresize(const Arg *arg);
+static Client *nexttagged(Client *c);
 static void outputmgrapply(struct wl_listener *listener, void *data);
 static void outputmgrapplyortest(struct wlr_output_configuration_v1 *config, int test);
 static void outputmgrtest(struct wl_listener *listener, void *data);
@@ -733,6 +735,20 @@ arrangelayers(Monitor *m)
 			return;
 		}
 	}
+}
+
+void
+attachaside(Client *c)
+{
+	Client *at = nexttagged(c);
+
+	/* No tiled client on these tags yet: the front of the list is where
+	 * this one belongs, and it is already there. */
+	if (!at)
+		return;
+
+	wl_list_remove(&c->link);
+	wl_list_insert(&at->link, &c->link);
 }
 
 void
@@ -2271,6 +2287,16 @@ mapnotify(struct wl_listener *listener, void *data)
 	} else {
 		applyrules(c);
 	}
+
+	/* Put this client where dwm puts it -- after the master, not in front of
+	 * it. It has to happen HERE and not at the wl_list_insert() above,
+	 * because which client is the master depends on this one's monitor and
+	 * tags, and those are not decided until the two lines above have run.
+	 * setmon() has already arranged by now, so arrange again. */
+	if (c->mon) {
+		attachaside(c);
+		arrange(c->mon);
+	}
 	drawbars();
 
 unset_fullscreen:
@@ -2468,6 +2494,23 @@ moveresize(const Arg *arg)
 		wlr_cursor_set_xcursor(cursor, cursor_mgr, "se-resize");
 		break;
 	}
+}
+
+/* The client a newly mapped one is attached AFTER: the first tiled client
+ * sharing its monitor and at least one of its tags -- the master, in every
+ * layout here. c itself is skipped because, unlike in dwm, it is already in
+ * the list when this runs: mapnotify() has to insert it before the rules can
+ * be applied, and the rules are what decide the tags this matches on. */
+Client *
+nexttagged(Client *c)
+{
+	Client *w;
+
+	wl_list_for_each(w, &clients, link) {
+		if (w != c && !w->isfloating && w->mon == c->mon && (w->tags & c->tags))
+			return w;
+	}
+	return NULL;
 }
 
 void
@@ -3309,8 +3352,35 @@ void
 tagmon(const Arg *arg)
 {
 	Client *sel = focustop(selmon);
-	if (sel)
-		setmon(sel, dirtomon(arg->i), 0);
+	Monitor *m = dirtomon(arg->i);
+
+	/* dirtomon() never fails -- it falls back to selmon, and with a single
+	 * output that IS selmon -- so the window is often already where it is
+	 * being sent. setmon() returns early on that, and so must everything
+	 * below it: attaching aside on the monitor a window never left would
+	 * silently reorder it, which is not what this key does. */
+	if (!sel || sel->mon == m)
+		return;
+
+	setmon(sel, m, 0);
+
+	/* A window that ARRIVES on a monitor joins that monitor's layout where a
+	 * new window would, instead of keeping the position it happened to hold
+	 * in the list on the one it left. dwm does this in sendmon(), for the
+	 * same reason manage() does it.
+	 *
+	 * Here and not inside setmon(), which would cover this case and three
+	 * others for free: closemon() and updatemons() call setmon() from INSIDE
+	 * wl_list_for_each(c, &clients, link), and attachaside() moves c within
+	 * that very list. A plain for_each holds the current element and reads
+	 * its link to find the next one, so moving c out from under it walks the
+	 * loop into the list from wherever c landed. dwm has the same split for
+	 * the same reason: attachaside() is called by sendmon() and manage(),
+	 * never by a shared helper.
+	 *
+	 * setmon() has already arranged by now, so arrange again. */
+	attachaside(sel);
+	arrange(m);
 }
 
 void

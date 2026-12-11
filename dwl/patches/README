@@ -48,6 +48,19 @@ Patches applied to dwl 0.9, in this exact order (see nix/packages.nix):
                       a palette kept in seven, and it is on screen before
                       swaylock's first frame and after swaylock dies.
 
+  9. dwl-attachaside-20261211-0.9.diff
+                      a window joins the spiral instead of taking it, both
+                      when it OPENS and when it is sent to another monitor.
+                      NOT from the collection -- carried across from dwm's
+                      attachaside, which the `nixos' branch has and the
+                      port silently dropped: dwl inserts every new client
+                      at the FRONT of the list, which every layout here
+                      draws as the master, and setmon() reorders nothing.
+                      dwm calls it from manage() and sendmon(); this calls
+                      it from mapnotify() and tagmon(), and NOT from
+                      setmon(), which two callers iterate `clients' around.
+                      See its header.
+
 The first three are rebases, and none of them is upstream's file verbatim.  What
 was taken from the collection (codeberg.org/dwl/dwl-patches at 16c5943) and
 what had to be redone:
@@ -116,7 +129,7 @@ not a coordinate, so slam the cursor against an edge rather than computing
 one, and confirm where it landed with `grim -c'.  Motion alone did not
 always reproduce it; the click did, every time.
 
-dwl/config.h is written against the RESULT of all eight and will not compile
+dwl/config.h is written against the RESULT of all nine and will not compile
 without them -- it declares `translations', which only 5 gives a type to, an
 adaptive-sync column that only 4 gives a field to, and a `lockcolor' that
 only 8 reads.
