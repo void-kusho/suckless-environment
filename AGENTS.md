@@ -177,7 +177,14 @@ When the host and the template drift, the host is right.
   in `nix/module.nix` is the only lever that changes what the framebuffer
   can display; with it the same screendump is 99.6 % `#151515`. Setting a
   colour in Ly's own options and not in the palette changes nothing you can
-  see.
+  see. **The palette needs a reboot, not a logout**: NixOS does not apply
+  `console.colors` with `setvtrgb`, it passes the sixteen as kernel
+  parameters (`vt.default_red` and its two siblings), so the generation
+  carries them but the running kernel was booted without them. After a
+  `nixos-rebuild switch` the greeter is still stock black-and-grey, and
+  `/proc/cmdline` says why -- compare it against
+  `/run/current-system/kernel-params`. The dwl session itself is unaffected
+  either way; it never touches the console palette.
 - **`/etc/xdg/gtk-3.0/settings.ini` does not actually apply the GTK theme.**
   It is kept and it is correct, but on its own a GTK 3 window came up
   Adwaita: measured 63.6 % `#2d2d2d` and 16 % `#353535`, where Graphite's
