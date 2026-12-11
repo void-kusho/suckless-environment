@@ -8,13 +8,6 @@ input, one toggle:
 programs.suckless-environment.enable = true;
 ```
 
-> **This manual has not caught up with the branch.** `nixos-wayland`
-> replaced dwm with dwl, st with foot and dmenu with wmenu behind a shim,
-> and repainted the desktop from Tokyo Night to a monochrome palette. The
-> sections below still describe the X11 build in places — where this file
-> and `AGENTS.md` disagree, `AGENTS.md` is current, and where either
-> disagrees with the machine, the machine is right.
-
 ## At a glance
 
 | Command | What it does |
@@ -38,8 +31,9 @@ Two rules hold everywhere in this repository:
 nix run .#vm
 ```
 
-Boots `hosts/vm.nix` straight into dwm: no login, no `startx`. Wallpaper,
-bar, keybindings and session daemons are all there.
+Boots `hosts/vm.nix` straight into dwl: no greeter, no `startx` — there is
+no X server to start. Wallpaper, bar, keybindings and session daemons are
+all there.
 
 **Move the pointer onto the window before pressing anything.** Your host's
 MODKEY is Super and so is the guest's; the window grabs input on hover
@@ -60,10 +54,41 @@ nix flake check     # the gate
 nixfmt $(git ls-files '*.nix')     # formatting; `nix fmt` walks past this tree and exits non-zero
 ```
 
-`nix flake check` builds the five tools, the QEMU host, the whole
+`nix flake check` builds the six tools, the utils test suite, the QEMU
+host, the whole
 `nixos-btw` machine, and — against a throwaway root, so the fake disk lives
 in the check and not in the thing checked — `nixosModules.laptop` and the
-install template. Nothing that fails it should reach `nixos-rebuild switch`.
+install template. It proves that everything evaluates and compiles; it
+cannot prove the session runs. Only booting it does that — see
+[Prove the session](#prove-the-session). Nothing that fails it should reach `nixos-rebuild switch`.
+
+## Prove the session
+
+`nix flake check` proves the thing builds. It cannot prove the desktop
+*works* — on this branch four defects passed the gate and were obvious in
+one screenshot: slstatus' colour escapes drawn as literal text across the
+bar, foot warning about a deprecated section on every launch, fcitx5
+complaining about `GTK_IM_MODULE`, and a shell greeting gated on a `TERM`
+that no longer exists.
+
+So the session is proven by booting it, headless, with no window on
+anyone's screen:
+
+```bash
+nix build .#vm
+D=$(mktemp -d)
+QEMU_OPTS="-display none -serial file:$D/serial.log \
+  -monitor unix:$D/mon.sock,server,nowait" \
+  NIX_DISK_IMAGE=$D/disk.qcow2 TMPDIR=$D ./result/bin/run-suckless-vm-vm &
+```
+
+Then talk to the monitor socket: `sendkey meta_l-ret` opens a terminal,
+`screendump $D/x.ppm` writes a PPM of the real framebuffer. Read it and
+look at it — or better, sample it, because a thumbnail lies: a
+notification that *looked* like the old palette measured 81 % `#151515`.
+
+QEMU takes a second `-display` and the last one wins, so the `gtk` option
+baked into `hosts/vm.nix` does not have to be removed first.
 
 ## Rebuild the reference machine
 
@@ -265,8 +290,8 @@ reboot
 ```
 
 `#nixos-btw` is the `nixosConfigurations.<name>` in `flake.nix`; if you
-renamed it, rename it here. Expect a long build — dwm, st and the utilities
-compile. `nixos-install` asks for a root password at the end.
+renamed it, rename it here. Expect a long build — dwl, slstatus and the
+utilities compile. `nixos-install` asks for a root password at the end.
 
 The `--option` is only for the ISO, which has flakes off. The installed
 system turns them on, so afterwards it is:
@@ -277,7 +302,7 @@ sudo nixos-rebuild switch --flake /etc/nixos#nixos-btw
 
 ### 6. First login
 
-Ly greets you on tty1 with `dwm` selected. Log in with the
+Ly greets you on tty1 with `dwl` selected. Log in with the
 `initialPassword`, then:
 
 ```bash
@@ -305,13 +330,12 @@ rm -rf ~/.config/doom     # dead weight — see Doom Emacs below
 
 ### Worth doing once
 
-- **Lock screen.** `betterlockscreen` locks against a pre-rendered image;
-  without one, `Ctrl+Alt+Del → lock` has nothing to draw:
-  `betterlockscreen -u <any image>` (the repository's wallpaper is
-  `wallpapers/sushi_original.png`).
-- **Icons and cursors.** The defaults are Papirus-Dark and Adwaita, both
+- **Icons and cursors.** The defaults are Papirus (grey) and Adwaita, both
   installed. Personal sets go in `~/.local/share/icons`; `lxappearance`
   switches.
+- **Nothing to pre-render for the lock screen.** `swaylock` draws a solid
+  field and needs no cached image — the step `betterlockscreen` required
+  on X11 is gone.
 
 ### When something goes wrong
 
@@ -319,10 +343,10 @@ rm -rf ~/.config/doom     # dead weight — see Doom Emacs below
 |---|---|
 | The rebuild fails | Read the *first* error. nixpkgs renames options between releases and names both. A failed `switch` changes nothing on the running system. |
 | Black screen or a TTY after boot | Pick the previous generation in the boot menu, or `sudo nixos-rebuild switch --rollback`. |
-| The greeter rejects the password | The console keymap is `br-abnt2`. Not Brazilian? Set `console.keyMap` and `services.xserver.xkb.layout` in your host — both are `mkDefault` in the module for this reason. |
+| The greeter rejects the password | The console keymap is `br-abnt2`. Not Brazilian? Set `console.keyMap` in your host (it is `mkDefault` in the module for this reason) and the session's own layout in `dwl/config.h`'s `xkb_rules` — the compositor owns that now, not the X server. |
 | The keyboard "goes English" while typing | fcitx5 rewrote `~/.config/fcitx5/profile` to `DefaultIM=mozc`, routing every key through the Japanese engine. `rm` that file and log in again; the shipped seed keeps mozc on `Ctrl+Alt+Space`. |
 | No microphone or no sound in Brave, Spotify, Obsidian, Meet — right after a rebuild | The switch restarted PipeWire (any rebuild that touches glibc restarts every user service), and Chromium/Electron apps do not reconnect to a new audio server. Close the app completely (`pkill -f brave`) and reopen it. A bluetooth headset exposes its microphone only in the HFP/Handsfree profile, not A2DP — `pavucontrol` → Configuration. |
-| The 180 Hz monitor feels like 60 | Something is compositing the whole screen — a compositor you started, or a picom left in `autostart.sh`. The desktop ships none; see [Monitors](#monitors). |
+| The 180 Hz monitor feels like 60 | On X11 this meant a compositor was painting the whole root through one vsynced swap. It cannot happen here: dwl *is* the compositor and wlroots gives each output its own presentation clock. Check the mode actually took — `wlr-randr` — and see [Monitors](#monitors). |
 | The battery says `+` (charging) and the percentage still drops | The `+` is the kernel's `status`, which the EC sets whenever a charger is present — it describes the mode, not the balance. On the reference machine the battery is at 65 % health and tapers from ~84 %; under load the net goes negative. A charger with headroom (the original 65 W, plugged directly), a full calibration cycle, or a new battery. `/sys/class/power_supply/BAT1/charge_control_end_threshold` is Samsung's charge cap, kept in firmware. |
 | A binary built elsewhere will not start | It names the library: `error while loading shared libraries: libfoo.so.1`. Add the package to `programs.nix-ld.libraries` and rebuild. |
 | Not sure it will work | `nix flake check` in a clone, before `switch`. |
@@ -374,7 +398,7 @@ Four different things, and only the last one rebuilds:
 
 `Super+i` opens `dmenu-locale`. It lists the generated locales, each with its native name, and
 writes the pick to `~/.config/suckless/locale` — plain `KEY=value` lines that
-the dwm launcher sources before it starts anything else. A running session
+`dwl-session` sources before it starts anything else. A running session
 keeps the environment it was started with, so the change lands at the next
 login; the notification says so. `(system default)` deletes the file again.
 
@@ -390,7 +414,7 @@ and Simplified Chinese write 国, 漢 and 直 with the same codepoints and
 different strokes, and Noto Sans CJK ships JP and SC as separate faces for
 exactly that reason. A `conf.d` rule keyed on fontconfig's `lang` swaps the
 JP faces for the SC ones in a `zh_CN` session — interface fonts, and the
-per-glyph fallback in dwm, dmenu and st. Measured:
+per-glyph fallback in dwl, wmenu and foot. Measured:
 
 ```
 LANG=zh_CN.UTF-8 fc-match sans-serif              Noto Sans CJK JP -> Noto Sans CJK SC
@@ -424,68 +448,79 @@ The **status bar** follows it too, in three places:
 |---|---|---|---|
 | the clock | `slstatus/config.h`, `%x %H:%M` | `2026年12月09日 09:27` | `09/12/2026 09:27` |
 | the memory figure | the same `%x` change pulls `LC_NUMERIC` with it | `9.2 Gi` | `9,2 Gi` |
-| the tags and the layout name | `translations` in `dwm/config.h` | `一 二 三 … \| 螺旋 \|` | `1 2 3 … \| Espiral \|` |
+| the tags and the layout name | `translations` in `dwl/config.h` | `一 二 三 … \| 螺旋 \|` | `1 2 3 … \| Espiral \|` |
 
 Neither is free: slstatus never called `setlocale`, so `%x` was frozen at
-the C locale's `12/09/26` whatever the session exported, and dwm's tag
+the C locale's `12/09/26` whatever the session exported, and dwl's tag
 names are a compile-time array. Both are one small patch, recorded in the
-tool's own `patches/` directory, and both read the environment the dwm
-launcher exports — so the bar is drawn in the new language from the first
-frame after the next login, with nothing to restart.
+tool's own `patches/` directory, and both read the environment
+`dwl-session` exports — so the bar is drawn in the new language from the
+first frame after the next login, with nothing to restart.
+
+dwl's half carries one more constraint than dwm's did. `Monitor.ltsymbol`
+is a fixed `char[32]` (widened from 16 by `dwl-locale-*.diff`), and a
+translated layout name has to fit it: `| Decrescente |` is 15 bytes and
+renders with its closing bar intact. A tenth tag without a tenth
+translation does not compile at all — a negative-size array in `dwl.c`
+catches it at build time rather than at the next login.
 
 One thing deliberately does not follow the language: the **keyboard**
-(`br/abnt2` on X, `br-abnt2` on the TTYs — a separate set of options, and
-changing the interface language leaves it alone).
+(`br`/`abnt2` in `dwl/config.h`'s `xkb_rules` for the session, `br-abnt2`
+on the TTYs — a separate set of options, and changing the interface
+language leaves it alone).
 
 ### Monitors
 
-Layout lives in `~/.config/suckless/autostart.sh`, sourced by the dwm
-launcher on every login. On the reference machine that file is installed
-from `hosts/nixos-btw/autostart.sh` by an activation script; elsewhere,
-`arandr` writes an `xrandr` line and you paste it there.
+Layout lives in `~/.config/suckless/autostart.sh`, sourced by
+`dwl-autostart` — the script dwl is handed with `dwl -s`, which it forks
+only once the Wayland socket exists. On the reference machine that file is
+installed from `hosts/nixos-btw/autostart.sh` by an activation script;
+elsewhere, `wlr-randr` lists the outputs and you write the line yourself.
 
-The reference machine drives its panel and an **AOC 27G4** on DP-1. What the
-AOC offers and what an X11 session gets:
+The reference machine drives its panel and an **AOC 27G4** on DP-1. What
+the AOC offers and what the session takes:
 
-| The monitor offers | X11 uses | Where |
+| The monitor offers | dwl uses | Where |
 |---|---|---|
 | 1920×1080 at 180 Hz | yes, always | `autostart.sh` |
-| FreeSync 48–180 Hz | **only with DP-1 as the sole output** | `vrr on` |
-| 10 bits per colour | the link may negotiate 10 bpc (`max bpc: 12`); the X framebuffer stays 8-bit | — |
-| HDR10 | no: X11 has no HDR path; that needs a Wayland compositor | — |
+| Adaptive-Sync 48–180 Hz | **only with DP-1 as the sole output** | `vrr on` |
+| 10 bits per colour | the link may negotiate 10 bpc; wlroots composites at 8 | — |
+| HDR10 | not yet — wlroots 0.20 has no HDR path | — |
 
-**There is no compositor, and that is what makes 180 Hz real.** A
-compositor paints the whole root through one vsynced swap, and the X server
-ties that swap to a single CRTC — with two monitors of equal size, the
-first one it finds, which here is the 60 Hz panel. Measured on the
-reference machine with a root-sized GL window: 60 swaps/s while a window
-on DP-1 alone did 180. So with picom running, DP-1 scanned out 180 times a
-second and its content changed 60. Without a compositor every window
-presents to its own CRTC at its own rate. What goes with it: the
-open/close animations, and a global tear-free guarantee — Brave and mpv
-vsync themselves; a terminal scrolling fast may show a tear line.
+**dwl is the compositor, so the X11 warning here is void.** This section
+used to say "there is no compositor, and that is what makes 180 Hz real",
+because on X11 a compositor painted the whole root through one vsynced
+swap and the server tied that swap to a single CRTC — with two monitors of
+equal size, the 60 Hz panel. DP-1 scanned out 180 times a second and its
+content changed 60. Wayland has no root window: wlroots gives every output
+its own render pass and its own presentation clock, so the panel runs at
+60 and DP-1 at 180 simultaneously, with nothing to switch off. The X11
+trade-off goes with it — there is no global tear-free guarantee to lose,
+because every surface is presented per-output and already tear-free.
 
-**FreeSync needs one monitor, and that is Xorg, not this configuration.**
-Variable refresh on X11 takes the driver allowing it
-(`Option "VariableRefresh" "true"`, set in the host) and the server
-**page-flipping** the window instead of copying it. Present only flips a
-window that covers the *whole root*. With the panel lit the root is
-3840×1080, a window that fills DP-1 is copied, and the CRTC's
-`VRR_ENABLED` never leaves 0. Measured with `glxgears -fullscreen` and
-`drm_info`: 0 with both outputs, 1 the moment the panel is off.
-
-So the host ships a switch:
+**Adaptive sync still wants a single output, for a new reason.** On X11 the
+cause was Present: it page-flips a window only when it covers the whole
+root, so with the panel lit the root was 3840×1080, a window filling DP-1
+was blitted rather than flipped, and `VRR_ENABLED` stayed 0 whatever the
+driver had been told. Wayland deletes that mechanism entirely — and the
+conclusion survives it. wlroots drives a variable rate for an output only
+while that output alone is presenting. Same rule, different machinery,
+which is why the `vrr` switch outlived the migration:
 
 ```
-vrr on      panel off; DP-1 is the whole screen, fullscreen GL/Vulkan flips with FreeSync
+vrr on      eDP-1 off; DP-1 alone presents, so wlroots lets the CRTC vary
 vrr off     both monitors again, from autostart.sh
 vrr         which of the two
 ```
 
-dwm moves the panel's windows to DP-1 when it goes away and leaves them
-there when it comes back — park what you want to keep on DP-1 first. To
-watch it engage: `nix run nixpkgs#drm_info | grep VRR_ENABLED` while a
-fullscreen game runs.
+Asking for adaptive sync is **one bit in `dwl/config.h`'s monrules**, added
+by `dwl-adaptive-sync-*.diff`: upstream dwl has no field for it and
+`wlr-randr` 0.5.0 has no flag for it. The patch requests the mode and then
+tests it with `wlr_output_test_state()`, so an output that cannot do VRR
+comes up at a fixed rate instead of coming up blank.
+
+dwl moves the panel's windows to DP-1 when it goes away and leaves them
+there when it comes back — park what you want to keep on DP-1 first.
 
 ### Everything else
 
@@ -499,12 +534,12 @@ TUI where one exists, GUI only where it does not:
 | Bluetooth | `bluetuith` | TUI: pairing (`blueman-manager` is the GUI) |
 | Input methods | `fcitx5-configtool` | GUI: engines and switch keys |
 | Theme | `lxappearance` | GUI: GTK theme, icons, cursor, UI font |
-| Monitors | `arandr`, `vrr` | see [Monitors](#monitors) |
+| Monitors | `wlr-randr`, `vrr` | see [Monitors](#monitors) |
 | CPU profile | `Super+p` | `dmenu-cpupower` |
 | Interface language | `Super+i` | `dmenu-locale`; this session, at the next login, see [Language](#language) |
 | Disks | Thunar | click it in the sidebar; udisks2 mounts it |
 | Bootable USB | `nix-shell -p ventoy` | not installed; see [Ventoy](#ventoy) |
-| Mouse, touchpad | — | `services.libinput` in your host, or `xinput` at runtime |
+| Mouse, touchpad | — | `services.libinput` in your host; dwl's own pointer settings live in `dwl/config.h` |
 
 **Secondary drives** are not declared anywhere: a second disk is not part of
 the desktop. udisks2 mounts them under `/run/media/$USER/<label>`, and a
@@ -561,9 +596,37 @@ double-clicking it. A program that wants something outside the list says so
 — `error while loading shared libraries: libfoo.so.1` — and the fix is one
 package added to that list.
 
-**Theme.** The module ships `/etc/xdg/gtk-3.0/settings.ini` — Arc-Dark,
-Papirus-Dark, Adwaita cursors, Noto Sans 11. `lxappearance` writes
-`~/.config/gtk-3.0/settings.ini`, which overrides it.
+**Theme.** Monochrome everywhere: a near-black field (`#151515`), greys up
+to white, and one warm accent (`#c67777`) used for urgency and nothing
+else. Every foreground clears WCAG AA against the field.
+
+It is set in three places, because three different things read three
+different sources:
+
+| Surface | Set by | Read by |
+|---|---|---|
+| GTK 3 and GTK 4 apps | `programs.dconf` → `org/gnome/desktop/interface`, plus `/etc/xdg/gtk-{3,4}.0/settings.ini` | Thunar, blueman, Brave's dialogs, lxappearance |
+| Qt apps | `qt.platformTheme` | `fcitx5-configtool` |
+| the TTYs and the Ly greeter | `console.colors` | the kernel's VT |
+
+The dconf half is not redundant with the settings file — it is the half
+that works. A GTK 3 window with only `settings.ini` set came up in Adwaita
+(measured: 63.6 % `#2d2d2d`, where Graphite's background is `#0F0F0F`),
+honouring the dark *preference* and ignoring the theme name.
+`org/gnome/desktop/interface` is what GTK 4, libadwaita and
+xdg-desktop-portal actually consult. `lxappearance` still wins over both,
+by writing the user's own `~/.config/gtk-3.0/settings.ini`.
+
+`console.colors` is the odd one: the Linux VT has sixteen colours and
+quantises 24-bit values down to them, so Ly's true-colour settings were
+being discarded until the palette itself was repainted. It is passed as
+kernel parameters, which means **it takes a reboot, not a logout**.
+
+Two things no configuration can reach. **libadwaita applications** ignore
+custom GTK themes by design and follow only the dark/light preference, so
+they are dark but Adwaita-shaped. And a handful of **Papirus icons keep
+their colour** — the `color = "grey"` override repaints folders, not every
+mime and place icon.
 
 **tmux** is the reference machine's configuration — the symbiote palette,
 `C-Space` prefix, vi copy-mode through `wl-copy`, `Alt+hjkl` panes,
@@ -590,21 +653,27 @@ whether or not `$DOOMDIR` is set. It is never read here and safe to delete.
 
 ## Login
 
-**Ly is the display manager**, on tty1, in the symbiote palette, with
-dwl registered as a Wayland session and selected by default. Ly is a TUI on the
-Linux console, which has two consequences: the password is typed on the
-**console** keymap (`br-abnt2`, set by the module), not X's; and the clock is
-ASCII, because the console font has no CJK.
+**Ly is the display manager**, on tty1, in the symbiote palette, with dwl
+registered as the Wayland session and selected by default. Ly is a TUI on
+the Linux console, which has three consequences: the password is typed on
+the **console** keymap (`br-abnt2`, set by the module); the clock is ASCII,
+because the console font has no CJK; and its colours come from
+`console.colors` rather than from Ly's own settings, which the VT quantises
+away — see [Theme](#everything-else).
 
-For a TTY login and `startx` instead:
+To log in on a TTY instead:
 
 ```nix
 services.displayManager.ly.enable = false;
 ```
 
-The module follows: `services.xserver.autorun` goes off and the `startx`
-pseudo-DM comes back. `hosts/vm.nix` does exactly this, which is how the VM
-boots straight into dwm. greetd and SDDM are detected too.
+There is no `startx` to fall back to and none is wanted: dwl needs no
+display server brought up in front of it, so `dwl-session` *is* the whole
+flow. `hosts/vm.nix` does exactly this — `getty` autologin, and a login
+shell that execs `dwl-session` when `WAYLAND_DISPLAY` is unset on VT 1.
+The guard tests the Wayland socket and not `DISPLAY`, because nothing sets
+`DISPLAY` any more and the shell would otherwise re-exec the session on
+every login shell dwl itself spawns.
 
 ## Layout
 
@@ -617,11 +686,13 @@ nix/lib.nix         the shared builder they all use
 hosts/nixos-btw/    the reference machine, complete — disks, user, home-manager
 hosts/vm.nix        the disposable QEMU host
 templates/laptop/   the /etc/nixos that `nix flake init` writes for a NEW machine
-dwm/ st/ dmenu/ slstatus/   vendored sources, patches and config.h
-utils/              the C utilities
+dwl/                the compositor: vendored dwl 0.9, config.h, its patches
+slstatus/           the bar's text, piped into dwl with -s
+dwm/ st/ dmenu/     vendored, still built by the gate, installed by nothing
+utils/              the C utilities, and the dmenu->wmenu shim
 doom/               $DOOMDIR: init.el, config.el, packages.el
 wallpapers/         the default wallpaper (programs.suckless-environment.wallpaper)
-bash/ dunst/ fcitx5/ thunar/ tmux/   deployed by the module
+bash/ dunst/ fcitx5/ foot/ thunar/ tmux/   deployed by the module
 ```
 
 ## Keybindings
@@ -630,7 +701,7 @@ MODKEY is **Super**.
 
 | Key | Action |
 |-----|--------|
-| `Super+d` / `Super+Return` | dmenu / st |
+| `Super+d` / `Super+Return` | the `dmenu` shim (wmenu underneath) / foot |
 | `Super+e` / `Super+Shift+b` | Thunar / Brave |
 | `Super+v` / `Super+p` | clipboard history / power profile |
 | `Super+i` | interface language (`dmenu-locale`) |
@@ -640,15 +711,16 @@ MODKEY is **Super**.
 | `Super+z` | zoom to master |
 | `Super+b` | toggle the bar |
 | `Super+q` | close window |
-| `Super+t` `Super+f` `Super+m` `Super+r` `Super+Shift+r` | Spiral / Title / Float / Monocle / Dwindle |
+| `Super+t` `Super+f` `Super+m` `Super+r` `Super+Shift+r` | 螺旋 Spiral / 並列 Tile / 浮遊 Float / 単窓 Monocle / 漸減 Dwindle |
 | `Super+space` / `Super+Shift+space` | cycle layout / toggle floating |
+| `Super+Shift+f` | toggle fullscreen |
 | `Super+[1-9]` | view tag (`Ctrl` toggles, `Shift` sends the window) |
 | `Super+0` / `Super+Shift+0` | view / tag all |
 | `Super+,` `Super+.` | focus the monitor left / right (`Shift` sends) |
 | `Super+Tab` | last tag |
-| `Print` | flameshot |
+| `Print` | `grim -g "$(slurp)"` to the clipboard |
 | `Ctrl+Alt+Delete` | session menu (lock / logout / reboot / shutdown) |
-| `Super+Shift+q` | quit dwm |
+| `Super+Shift+q` | quit dwl |
 
 ## Utilities (`utils/`)
 
@@ -658,10 +730,10 @@ Plain POSIX C, no configuration file — the backends are in the sources.
 |---|---|
 | `battery-notify` | low/critical notifications, 30 s tick |
 | `brightness-notify` | brightnessctl plus an OSD notification |
-| `dmenu-clipd` / `dmenu-clip` | clipboard daemon and history browser |
+| `dmenu-clipd` / `dmenu-clip` | clipboard daemon (`wl-paste --watch`) and history browser |
 | `dmenu-cpupower` | power profile selector, through `powerprofilesctl`; the outcome is a dunst notification |
 | `dmenu-locale` | interface language for the next session, written to `~/.config/suckless/locale` |
-| `dmenu-session` | lock / logout / reboot / shutdown, through `betterlockscreen` and `systemctl` |
+| `dmenu-session` | lock / logout / reboot / shutdown, through `swaylock` and `systemctl` |
 
 ## Contributing
 
@@ -672,5 +744,7 @@ change.
 
 ## License
 
-See the LICENSE files in each subdirectory (dwm/, st/, dmenu/, slstatus/,
-utils/).
+See the LICENSE files in each subdirectory (dwl/, dwm/, st/, dmenu/,
+slstatus/, utils/). dwl carries three upstream notices of its own —
+`LICENSE.dwm`, `LICENSE.sway` and `LICENSE.tinywl` — because it descends
+from all three.
