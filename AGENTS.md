@@ -167,6 +167,22 @@ When the host and the template drift, the host is right.
   `dwm-locale-*.diff` and `slstatus-locale-*.diff`. The second is one
   line — `setlocale(LC_ALL, "")` — and without it `%x` is frozen at the C
   locale's `12/09/26` whatever the session exports.
+- **Ly remembers the session; it does not read `defaultSession`.** The
+  nixpkgs Ly module passes that option on only as `auto_login_session`,
+  under `optionalAttrs dmcfg.autoLogin.enable`, so with autologin off the
+  generated `/etc/ly/config.ini` names no session at all. What Ly starts
+  is the index it saved for that user in `/etc/ly/save.txt`, and its list
+  is `shell`, `xinitrc`, then the crawled desktop files — index 0 is a
+  bash prompt on tty1, index 2 is dwl here. A user with no line yet is
+  seeded at 0, and a saved index is clamped to the list rather than reset
+  (ly 1.4.1 `src/main.zig:325`, `:766-860`, `:1119`), so both a fresh
+  machine and a shell picked once while debugging keep landing in a
+  shell. It looks exactly like "dwl does not open" and leaves nothing
+  behind: no journal line, no process, no core, because the compositor
+  was never started. Check that it ran before debugging it —
+  `journalctl -b | grep dwl`, `coredumpctl list`,
+  `ls /run/user/1000/wayland-*`, and the one child of the PAM session in
+  `ps -ef --forest` — then read `/etc/ly/save.txt`.
 - **The greeter and the TTY have sixteen colours, and they are not
   negotiable.** Ly 1.4.1 takes real 24-bit colour and the generated
   `/etc/ly/config.ini` really does say `bg=0x00151515`, but it draws on the

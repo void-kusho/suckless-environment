@@ -302,8 +302,10 @@ sudo nixos-rebuild switch --flake /etc/nixos#nixos-btw
 
 ### 6. First login
 
-Ly greets you on tty1 with `dwl` selected. Log in with the
-`initialPassword`, then:
+Ly greets you on tty1. **Move the session field with ←/→ until it reads
+`dwl`** — Ly's list opens with its own `shell` entry and it remembers the
+last choice per user, so nothing in this repository can select it for you;
+see [Login](#login). Then log in with the `initialPassword` and:
 
 ```bash
 passwd
@@ -343,6 +345,7 @@ rm -rf ~/.config/doom     # dead weight — see Doom Emacs below
 |---|---|
 | The rebuild fails | Read the *first* error. nixpkgs renames options between releases and names both. A failed `switch` changes nothing on the running system. |
 | Black screen or a TTY after boot | Pick the previous generation in the boot menu, or `sudo nixos-rebuild switch --rollback`. |
+| You log in at the greeter and land in a shell prompt | Ly started its own `shell` session and not `dwl`; it remembers the last one per user in `/etc/ly/save.txt` and ignores `defaultSession` — see [Login](#login). Pick `dwl` with ←/→ at the greeter, or run `dwl-session` from the shell you are in. Check which happened before blaming the compositor: a dwl that failed leaves a line in `journalctl -b` or a core in `coredumpctl list`, a shell session leaves neither. |
 | The greeter rejects the password | The console keymap is `br-abnt2`. Not Brazilian? Set `console.keyMap` in your host (it is `mkDefault` in the module for this reason) and the session's own layout in `dwl/config.h`'s `xkb_rules` — the compositor owns that now, not the X server. |
 | The keyboard "goes English" while typing | fcitx5 rewrote `~/.config/fcitx5/profile` to `DefaultIM=mozc`, routing every key through the Japanese engine. `rm` that file and log in again; the shipped seed keeps mozc on `Ctrl+Alt+Space`. |
 | No microphone or no sound in Brave, Spotify, Obsidian, Meet — right after a rebuild | The switch restarted PipeWire (any rebuild that touches glibc restarts every user service), and Chromium/Electron apps do not reconnect to a new audio server. Close the app completely (`pkill -f brave`) and reopen it. A bluetooth headset exposes its microphone only in the HFP/Handsfree profile, not A2DP — `pavucontrol` → Configuration. |
@@ -654,12 +657,36 @@ whether or not `$DOOMDIR` is set. It is never read here and safe to delete.
 ## Login
 
 **Ly is the display manager**, on tty1, in the symbiote palette, with dwl
-registered as the Wayland session and selected by default. Ly is a TUI on
-the Linux console, which has three consequences: the password is typed on
-the **console** keymap (`br-abnt2`, set by the module); the clock is ASCII,
+registered as the Wayland session. Ly is a TUI on the Linux console,
+which has three consequences: the password is typed on the
+**console** keymap (`br-abnt2`, set by the module); the clock is ASCII,
 because the console font has no CJK; and its colours come from
 `console.colors` rather than from Ly's own settings, which the VT quantises
 away — see [Theme](#everything-else).
+
+**Which session Ly starts is remembered, not declared.** Ly has no
+default-session option. `services.displayManager.defaultSession = "dwl"`
+in `nix/module.nix` is read by the nixpkgs Ly module in one place only,
+`auto_login_session`, and only when autologin is enabled — which it is
+not here, so the generated `/etc/ly/config.ini` names no session at all.
+What Ly starts is the index it saved for that user in `/etc/ly/save.txt`:
+
+```
+1              <- which USER was selected last
+root:2
+void:0         <- which SESSION that user chose last
+```
+
+Ly's list opens with two entries of its own, `shell` then `xinitrc`,
+before any desktop file it crawls, so on this machine 0 is a bash login
+on tty1, 1 is `~/.xinitrc` (offered whether or not the file exists) and
+2 is dwl. A user with no line yet is seeded at **0**, which is why the
+very first login on a fresh machine lands in a shell unless the session
+field is moved; and a saved index is clamped to the list rather than
+reset, so a choice made once outlives any session being added or
+removed. Choose with ←/→ at the greeter and Ly saves it. Nothing in this
+repository writes that file, and `nixos-rebuild switch` does not touch
+it.
 
 To log in on a TTY instead:
 

@@ -451,6 +451,17 @@ in
           })
       )
     ];
+    # NOT what selects the session under Ly, and it never was. nixpkgs'
+    # Ly module (nixos/modules/services/display-managers/ly.nix) reads
+    # defaultSession in exactly one place -- `auto_login_session', inside
+    # `optionalAttrs dmcfg.autoLogin.enable' -- so with autologin off the
+    # value never reaches /etc/ly/config.ini, and the generated file names
+    # no session of any kind. What Ly starts is in the Ly block below.
+    #
+    # The declaration stays because it is still the correct one: it is what
+    # the module's own assertion demands the moment autologin is turned on,
+    # and what a second display manager would read. It is a default, not a
+    # mechanism.
     services.displayManager.defaultSession = lib.mkDefault "dwl";
 
     # The portal. On X11 nothing needed one; on Wayland a screenshot, a
@@ -484,9 +495,36 @@ in
     };
 
     # Ly is this desktop's display manager. The dwl.desktop registered
-    # above is set as the default session, so Ly lists it and starts it:
-    # the entry's Exec is dwl-session, the launcher at the top of this
-    # file, daemons and all.
+    # above is what Ly LISTS -- its Exec is dwl-session, the launcher at
+    # the top of this file, daemons and all.
+    #
+    # Which entry Ly STARTS is a different question, and the answer is not
+    # in this file. Ly keeps the last session per user, by INDEX, in
+    # /etc/ly/save.txt (`save', default true; there is no `load' option in
+    # 1.4.1), and its list opens with two entries of its own -- `shell',
+    # then `xinitrc' -- before any desktop file it crawls, so here the
+    # three indices are 0 shell, 1 xinitrc, 2 dwl (ly 1.4.1
+    # src/main.zig:766-860, src/config/Config.zig:82-101; `xinitrc'
+    # defaults to a non-null string, so that entry exists whether or not
+    # ~/.xinitrc does).
+    #
+    # Two consequences, both read out of the same source:
+    #
+    #   * A user with no line in save.txt is seeded at index 0
+    #     (main.zig:325) -- so the FIRST login on a fresh machine offers a
+    #     bare bash shell on tty1, not this session, and the greeter's
+    #     arrow keys are the only thing that changes it.
+    #   * A user who ever picked the shell -- while debugging a compositor
+    #     that crashed at login, say -- keeps it at every boot afterwards.
+    #     A saved index is clamped to the list, never reset
+    #     (main.zig:1119), so it also survives a session appearing or
+    #     disappearing.
+    #
+    # At the screen that is indistinguishable from a broken session;
+    # underneath it is trivial: dwl leaves no journal line, no process and
+    # no core, because it was never started. Measured 2026-12-11 --
+    # save.txt read `void:0', and the one child of the PAM session was
+    # /run/current-system/sw/bin/bash with XDG_SESSION_TYPE=tty.
     #
     # mkDefault, so a host that sets this to false gets the other flow: a
     # TTY login and `dwl-session' by hand. There is nothing left for the
