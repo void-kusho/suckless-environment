@@ -132,9 +132,10 @@ static const Rule rules[] = {
 	/* app_id       title       tags mask     isfloating   monitor */
 	/* Wayland has no WM_CLASS: match app_id, which `foot-client -a' or
 	 * `dwl -d' will print. Under XWayland dwl maps WM_CLASS onto app_id. */
+	/* No application is pinned to a tag: a window opens on the tag that is
+	 * selected when it maps, wherever that is. A non-zero tags mask here
+	 * would send it somewhere else and take the focus with it. */
 	{ "Gimp",       NULL,       0,            1,           -1 },
-	{ "firefox",    NULL,       1 << 8,       0,           -1 },
-	{ "brave-browser", NULL,    1 << 8,       0,           -1 },
 };
 
 /* layout(s) */
