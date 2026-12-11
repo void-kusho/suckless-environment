@@ -13,8 +13,8 @@
 # the host and never to nix/module.nix.
 
 # --- Monitors (reference layout) ---
-#   eDP-1 1920x1080@60  at 0,0     (internal)
-#   DP-1  1920x1080@180 at 1920,0  (external, with adaptive sync)
+#   eDP-1 1920x1080@59.997  at 0,0     (internal, its only mode)
+#   DP-1  1920x1080@180.003 at 1920,0  (external, with adaptive sync)
 #
 # dwl/config.h declares the POSITION of each output (its monrules carry
 # x/y) and, through patches/dwl-adaptive-sync-*.diff, whether the output
@@ -31,9 +31,31 @@
 #
 # The guard keeps the internal panel intact on laptop-only sessions, when
 # no DP-1 cable is attached.
+#
+# The REFRESH RATE IS MATCHED EXACTLY, in mHz, and that is not a detail:
+# wlr-randr 0.5.0 compares the parsed rate against the mode's refresh with
+# no tolerance whatever. `@180Hz' is 180000 mHz, this panel's mode is
+# 180003, and the answer is `unknown mode: 1920x1080@180Hz' with status 1 —
+# measured, not guessed, along with `@180.003Hz' succeeding. Round numbers
+# are the wrong guess here; read the rate out of `wlr-randr' and copy it.
+#
+# eDP-1 is given NO --mode at all. It advertises exactly one, 59.997002 Hz,
+# which is already preferred and current, so there is nothing to select —
+# and asking for the plausible `@60Hz' is precisely the error above.
+#
+# Both outputs share ONE invocation on purpose, so the layout moves in a
+# single atomic commit rather than flashing through an intermediate one.
+# The cost is that a bad mode on either output abandons the whole command
+# and BOTH keep their preferred modes: that is how DP-1 came to sit at
+# 60 Hz while this file claimed to set 180: the eDP-1 half failed first and
+# took the DP-1 half with it, silently, because nothing reads the status.
 if wlr-randr | grep -q '^DP-1 '; then
-  wlr-randr --output eDP-1 --mode 1920x1080@60Hz --pos 0,0 \
-            --output DP-1 --mode 1920x1080@180Hz --pos 1920,0
+  if ! wlr-randr --output eDP-1 --pos 0,0 \
+                 --output DP-1 --mode 1920x1080@180.003Hz --pos 1920,0; then
+    # Not fatal — the session is perfectly usable at the preferred modes —
+    # but it must not fail silently a second time.
+    echo "autostart: monitor layout failed; outputs left at preferred modes" >&2
+  fi
 
   # Pointer onto the right-hand monitor, so dwl selects it at startup:
   # run() picks selmon with xytomon(cursor->x, cursor->y) (dwl.c:2639).
