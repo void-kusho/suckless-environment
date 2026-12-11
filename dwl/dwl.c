@@ -3744,6 +3744,7 @@ xytonode(double x, double y, struct wlr_surface **psurface,
 		Client **pc, LayerSurface **pl, double *nx, double *ny)
 {
 	struct wlr_scene_node *node;
+	struct wlr_scene_surface *scene_surface;
 	struct wlr_surface *surface = NULL;
 	int layer;
 
@@ -3752,9 +3753,18 @@ xytonode(double x, double y, struct wlr_surface **psurface,
 				!(node = wlr_scene_node_at(&layers[layer]->node, x, y, nx, ny)))
 			continue;
 
-		if (node->type == WLR_SCENE_NODE_BUFFER)
-			surface = wlr_scene_surface_try_from_buffer(
-					wlr_scene_buffer_from_node(node))->surface;
+		/* A buffer node is not necessarily a surface, and
+		 * wlr_scene_surface_try_from_buffer() answers NULL when it is not.
+		 * Upstream dereferences that answer unguarded, which is safe only in
+		 * a tree where every buffer belongs to a surface -- true for dwl 0.9
+		 * as shipped, false from the moment the bar patch is applied: the bar
+		 * is a bare wlr_scene_buffer in LyrBottom and baracceptsinput() makes
+		 * wlr_scene_node_at() return it.  Without this check the compositor
+		 * segfaults on the first pointer event over the bar. */
+		if (node->type == WLR_SCENE_NODE_BUFFER
+				&& (scene_surface = wlr_scene_surface_try_from_buffer(
+					wlr_scene_buffer_from_node(node))))
+			surface = scene_surface->surface;
 	}
 
 	if (psurface) *psurface = surface;

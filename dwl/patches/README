@@ -27,6 +27,12 @@ Patches applied to dwl 0.9, in this exact order (see nix/packages.nix):
                       across; also widens Monitor.ltsymbol 16 -> 32 and adds
                       the NumTranslations compile-time check dwl lacks.
 
+  6. dwl-bar-xytonode-20261211-0.9.diff
+                      the NULL check 1 needs in xytonode() and did not get.
+                      Belongs to the bar and is kept separate only because
+                      it was found later, by the crash it causes; fold it
+                      into 1 at the next rebase.  See its header.
+
 The first three are rebases, and none of them is upstream's file verbatim.  What
 was taken from the collection (codeberg.org/dwl/dwl-patches at 16c5943) and
 what had to be redone:
@@ -53,6 +59,17 @@ what had to be redone:
                  tree walk is dead code whose results are overwritten.
                  Took 0.9's version and dropped the walk.
 
+                 That half was right and the other half was wrong, and it
+                 cost a working desktop: the walk was not all the 0.8 patch
+                 did to xytonode().  It also guarded the surface lookup,
+                 and 0.9's version -- written for a tree in which every
+                 buffer node is a surface -- was taken unguarded.  The bar
+                 is the one buffer that is not a surface, so the compositor
+                 segfaulted on the first pointer event over it, which with
+                 topbar=1 and the cursor starting at (0,0) means seconds
+                 after login.  Patch 6 is the missing check.  A rebase that
+                 takes 0.9's xytonode() must carry it.
+
   * snail    upstream's snail-0.8.patch applies to 0.9 with offsets and one
              fuzzy hunk.  Re-exported here as applied, so it is exact.
 
@@ -65,6 +82,24 @@ what had to be redone:
 Verified: the result compiles against wlroots 0.20.2 with XWayland, links
 fcft and pixman, runs (`dwl -v'), and installs
 share/wayland-sessions/dwl.desktop.
+
+`dwl -v' is NOT a verification, and patch 6 is what that cost.  It proves
+the binary links; it never starts a compositor, and the crash needed a
+pointer over the bar.  What proves this tree is a session with input driven
+at it.  Headless is enough and needs no screen:
+
+    WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 dwl -s true &
+    WAYLAND_DISPLAY=wayland-0 wlrctl pointer move 0 -3000   # onto the bar
+    WAYLAND_DISPLAY=wayland-0 wlrctl pointer click right    # SIGSEGV, before 6
+    WAYLAND_DISPLAY=wayland-0 grim shot.png                 # and look at it
+
+dwl implements zwlr_virtual_pointer_manager_v1, so wlrctl drives the real
+motion and button paths -- motionnotify() and buttonpress(), the two
+callers that crashed -- and grim reads the framebuffer back.  Pointer
+ACCELERATION applies to virtual motion too: a move is a displacement and
+not a coordinate, so slam the cursor against an edge rather than computing
+one, and confirm where it landed with `grim -c'.  Motion alone did not
+always reproduce it; the click did, every time.
 
 dwl/config.h is written against the RESULT of all five and will not compile
 without them -- it declares `translations', which only 5 gives a type to,
