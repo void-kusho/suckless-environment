@@ -8,8 +8,8 @@ the commit that made it, so `git log` is the record.
 ## What this is
 
 A Wayland suckless desktop — dwl 0.9 (bar, snail, dwindle, adaptive-sync,
-locale),
-foot, wmenu behind a dmenu shim, slstatus 1.1, a C utility suite, Doom
+locale, cursor),
+foot, bemenu behind a dmenu shim, slstatus 1.1, a C utility suite, Doom
 Emacs — declared for **NixOS** as a flake. The compositor IS the display
 server; there is no X server, and XWayland is compiled into dwl for the
 clients that still need one. The editor is Doom Emacs; there is no Neovim,
@@ -77,9 +77,9 @@ warns about was found by booting or driving the session, not by reading.
 
 | Path | Owns | Never contains |
 |---|---|---|
-| `dwl/` | the compositor: vendored dwl 0.9, its `config.h`, its four patches | a host fact |
+| `dwl/` | the compositor: vendored dwl 0.9, its `config.h`, its seven patches | a host fact |
 | `foot/foot.ini` | the terminal, in place of `st/config.h` | — |
-| `utils/dmenu-shim/` | `dmenu` → `wmenu` translation, and the two desktop-entry scripts, as shell | C |
+| `utils/dmenu-shim/` | `dmenu` → `bemenu` translation, and the two desktop-entry scripts, as shell | C |
 | `nix/module.nix` | the desktop: `programs.suckless-environment`, the `dwl-session` launcher and the `dwl-autostart` script it passes to `dwl -s`, fonts, fcitx5/mozc, Ly, nix-ld, `/etc/xdg` files | a disk, a user, a hostname |
 | `nix/laptop.nix` | the chipset: firmware, microcode, modesetting, VA-API, QuickSync, flatpak portal | same |
 | `nix/lib.nix` | the shared builder for the five vendored Makefiles | tool-specific flags |
@@ -112,6 +112,77 @@ When the host and the template drift, the host is right.
   the `.c` files. `.gitignore` blocks a `config.h` there. This branch
   speaks `systemctl` where `origin/artix` speaks `loginctl`: elogind and
   systemd disagree about who owns the power verbs.
+- **`/etc/bashrc` gets the last word, and it used it three times.**
+  `programs.bash.interactiveShellInit` is a `lines` option that nixpkgs
+  **also defines**, and the module system concatenates its definition after
+  this repo's. That definition is, in order
+  (`nixos/modules/programs/bash/bash.nix:142`):
+
+      set +h / ${promptInit} / ${promptPluginInit} / ${bashAliases}
+
+  so three NixOS defaults land after all of `bash/bashrc` and win:
+
+  1. `promptInit` — reassigned `PS1`. Set to `""`.
+  2. `promptPluginInit` — `enableLsColors` **defaults to true** and puts
+     `eval "$(dircolors -b)"` there, replacing `LS_COLORS`. Set to `false`.
+  3. `bashAliases` — `environment.shellAliases` defaults
+     (`ls`, `ll`, `l`). `ll` became `ls -l`, losing `-h`. `ll` and `ls` are
+     set to `null`, which the generator filters out.
+
+  All three are silent, and the second and third stayed hidden for a
+  different reason each: stock dircolors paints directories `01;34` and
+  symlinks `01;36`, and `console.colors` maps blue and cyan onto greys, so
+  a listing came out monochrome and plausible in the wrong vocabulary; and
+  a wrong `ll` just prints bytes instead of `10M`.
+
+  **The pattern is confined to text concatenation.** Everything else in
+  this config is a typed option the module system MERGES, where a conflict
+  is an evaluation error rather than a silent last-writer. Audited with the
+  system built, not guessed: `/etc/bashrc` now has zero names assigned
+  twice, `/etc/profile` has none, `/etc/set-environment`'s only two repeats
+  are deliberate prepends (`PATH`, `NIX_PATH`), this repo's fontconfig rule
+  sorts last at `99-suckless-cjk-lang.conf`, and no variable
+  `dwl-session` exports is re-set by anything that runs after it. The check
+  is worth repeating after a nixpkgs bump: read the generated
+  `/etc/bashrc` and look for a name assigned twice.
+- **The palette is in seven files, and one of them hides from grep.** The
+  symbiote greys are declared in `dwl/config.h` (the reference, with the
+  measurements), `foot/foot.ini`, `dunst/dunstrc`, `tmux/tmux.conf`,
+  `doom/config.el`, `nix/module.nix` (Ly's own options AND `console.colors`)
+  and `bash/bashrc`. The last one writes them as **decimal** SGR triples —
+  `38;2;180;180;180` — so `grep b4b4b4` across the tree returns six files
+  and a clean conscience, and the prompt keeps the old value. Found exactly
+  that way: after the greys were lifted, the bar measured `#b4b4b4` and the
+  shell prompt still measured `#8a8a8a` in the same screendump.
+  The greys are the wallpaper's sample **lifted one step** and the anchors
+  are not: `#151515`, `#ffffff` and `#c67777` are the image's own values and
+  never move; everything between them does, together. Body text is
+  `#b4b4b4` (8.81:1 on the field, was `#949494` at 6.02:1) and the dimmest
+  printable grey is `#a0a0a0` (6.98:1), so even a TUI's "dim" clears the
+  4.5:1 floor. A ramp that moves in one file only is two palettes — check a
+  colour by sampling pixels, not by reading the file that names it.
+- **The menu is bemenu, and the four dmenu colours are not four.**
+  `dwl/config.h` passes `-c` and `-bw 1` on every menu, exactly as
+  `dwm/config.h` does, and wmenu honoured neither — it has no geometry
+  options at all, so the shim dropped both and `Super+d` opened a
+  full-width strip along the top edge where the X11 branch has a centred
+  box. That is wmenu's only shape, and upstream declined to carry a
+  centring patch (codeberg.org/adnano/wmenu issue #68), so the menu is
+  **bemenu** and `utils/dmenu-shim/dmenu` translates into it. Two more
+  settings came back with the centring, and neither is a flag dwl passes:
+  `lines = 5` and `min_width = 500` were compiled into `dmenu/config.h`,
+  which this branch does not build, so they live in the shim as `lines`
+  and `width` — a fraction, because bemenu's `-W` is a fraction of the
+  output and cannot fit a box to its content the way dmenu's centre patch
+  does. And dmenu paints four colours where bemenu paints fourteen: every
+  slot the shim leaves alone keeps a default that belongs to no palette
+  here, which is why the prompt measured `#005577` on a desktop whose
+  brightest colour is `#ffffff`. Two of those slots fail silently.
+  `--cf` and **not** `--cb` is the text cursor, so a cursor set to the
+  background is not missing, it is invisible; and `-p` must be passed even
+  when empty, or bemenu titles the menu `bemenu` and draws that title in
+  the input row. Screendump the menu after touching the shim: every one of
+  these passed `nix flake check`.
 - **An option that defaults to the wrong thing is how a decision comes
   back.** No compositor option remains for exactly this reason — and on
   this branch the compositor is not optional at all, it is dwl.
@@ -135,8 +206,8 @@ When the host and the template drift, the host is right.
   `fcitx5/{profile,config}` still holds. The rest are **documented
   exceptions, on the owner's request**, and they must NOT be ported back:
 
-  - `dunst/dunstrc` — the symbiote palette (`#151515` field, `#949494`
-    body, `#ffffff` emblem, `#3d3d3d` edge, `#c67777` the only non-grey).
+  - `dunst/dunstrc` — the symbiote palette (`#151515` field, `#b4b4b4`
+    body, `#ffffff` emblem, `#8a8a8a` frame, `#c67777` the only non-grey).
     Urgency is told apart by the frame, not by the text.
   - `slstatus/config.h` — a THIRD divergence on top of the two below: the
     `^c#RRGGBB^` status2d escapes are gone. `grep -c status2d dwl.c` is 0,

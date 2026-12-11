@@ -27,7 +27,14 @@ Patches applied to dwl 0.9, in this exact order (see nix/packages.nix):
                       across; also widens Monitor.ltsymbol 16 -> 32 and adds
                       the NumTranslations compile-time check dwl lacks.
 
-  6. dwl-bar-xytonode-20261211-0.9.diff
+  6. dwl-cursor-20261211-0.9.diff
+                      the pointer's theme and size as config.h entries.
+                      NOT from the collection -- written here.  dwl 0.9
+                      hardcodes wlr_xcursor_manager_create(NULL, 24) and
+                      exports XCURSOR_SIZE=24 over the session's own, so
+                      there is nothing outside the compositor to set.
+
+  7. dwl-bar-xytonode-20261211-0.9.diff
                       the NULL check 1 needs in xytonode() and did not get.
                       Belongs to the bar and is kept separate only because
                       it was found later, by the crash it causes; fold it
@@ -67,7 +74,7 @@ what had to be redone:
                  is the one buffer that is not a surface, so the compositor
                  segfaulted on the first pointer event over it, which with
                  topbar=1 and the cursor starting at (0,0) means seconds
-                 after login.  Patch 6 is the missing check.  A rebase that
+                 after login.  Patch 7 is the missing check.  A rebase that
                  takes 0.9's xytonode() must carry it.
 
   * snail    upstream's snail-0.8.patch applies to 0.9 with offsets and one
@@ -83,14 +90,14 @@ Verified: the result compiles against wlroots 0.20.2 with XWayland, links
 fcft and pixman, runs (`dwl -v'), and installs
 share/wayland-sessions/dwl.desktop.
 
-`dwl -v' is NOT a verification, and patch 6 is what that cost.  It proves
+`dwl -v' is NOT a verification, and patch 7 is what that cost.  It proves
 the binary links; it never starts a compositor, and the crash needed a
 pointer over the bar.  What proves this tree is a session with input driven
 at it.  Headless is enough and needs no screen:
 
     WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 dwl -s true &
     WAYLAND_DISPLAY=wayland-0 wlrctl pointer move 0 -3000   # onto the bar
-    WAYLAND_DISPLAY=wayland-0 wlrctl pointer click right    # SIGSEGV, before 6
+    WAYLAND_DISPLAY=wayland-0 wlrctl pointer click right    # SIGSEGV, before 7
     WAYLAND_DISPLAY=wayland-0 grim shot.png                 # and look at it
 
 dwl implements zwlr_virtual_pointer_manager_v1, so wlrctl drives the real

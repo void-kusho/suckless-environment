@@ -4,7 +4,7 @@
 #
 # What it provides:
 #
-#   * Tools:    dwl (+ bar, snail, dwindle), foot, wmenu behind the dmenu
+#   * Tools:    dwl (+ bar, snail, dwindle), foot, bemenu behind the dmenu
 #               shim, slstatus (fed into dwl's bar with -s)
 #   * Utils:    battery-notify, brightness-notify, dmenu-session,
 #               dmenu-cpupower, dmenu-clip, dmenu-clipd
@@ -251,7 +251,7 @@ in
 
 {
   options.programs.suckless-environment = {
-    enable = lib.mkEnableOption "the suckless-environment desktop (dwl + foot + wmenu + slstatus + utils)";
+    enable = lib.mkEnableOption "the suckless-environment desktop (dwl + foot + bemenu + slstatus + utils)";
 
     extraPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
@@ -288,11 +288,17 @@ in
       [
         dwl-session # session launcher (sets the env, execs dwl -s)
 
-        packages.utils # includes the dmenu->wmenu shim, installed as `dmenu'
+        packages.utils # includes the dmenu->bemenu shim, installed as `dmenu'
         packages.slstatus # fed into dwl's bar with -s; no X11 at runtime
         packages.dwl
         foot # terminal, in place of st
-        wmenu # the menu the dmenu shim execs
+        # bemenu: the menu the dmenu shim execs. It is here and not wmenu
+        # because dwl/config.h passes `-c' and `-bw 1' on every menu and
+        # wmenu honours neither -- it has no geometry options at all, so
+        # Super+d opened a full-width strip along the top edge instead of a
+        # centred box. bemenu has dmenu's own geometry and border flags.
+        # utils/dmenu-shim/dmenu holds the whole translation.
+        bemenu
 
         # session daemons & helpers referenced above or by keybinds
         dunst # notifications (battery/brightness alerts)
@@ -359,7 +365,7 @@ in
         # one (there is no "grey" in themeVariants; blue is what you get by
         # naming nothing), and the `black' tweak takes the backgrounds down
         # to #0F0F0F/#121212 against #E0E0E0 text -- close enough to
-        # #151515/#949494 that a GTK dialog no longer announces itself.
+        # #151515/#b4b4b4 that a GTK dialog no longer announces itself.
         # `rimless' drops the border GTK draws around dialogs, which only
         # ever fought dwl's own.
         #
@@ -384,6 +390,16 @@ in
         # time, so this is still just the store path, with no activation
         # script and nothing written into $HOME.
         (papirus-icon-theme.override { color = "grey"; })
+        # The pointer, and the one theme on this desktop that is not grey by
+        # subtraction: Bibata-Modern-Ice is a WHITE cursor with a dark edge,
+        # which is the emblem's colour and the only shape on screen that
+        # cannot be lost in a #151515 field. What it replaces is the stock
+        # `default' theme dwl fell back to -- a thin black arrow with a
+        # one-pixel white outline, whose fill IS the background here.
+        # dwl/config.h names it and dwl-cursor-*.diff is what lets it; the
+        # GTK and dconf settings below name it again for toolkits that read
+        # their own setting instead of XCURSOR_THEME.
+        bibata-cursors
         adwaita-icon-theme # cursor fallback, and what GTK expects to exist
         qt6Packages.fcitx5-configtool # GUI: input methods and switch keys
 
@@ -538,8 +554,8 @@ in
       # alpha: 0x01 is bold, which is why the upstream default error
       # colour is 0x01FF0000 and the rest are 0x00.
       bg = "0x00151515"; # the wallpaper's field
-      fg = "0x00949494"; # the spider's abdomen
-      border_fg = "0x006e6e6e"; # its inked edges, lifted to 3.58:1
+      fg = "0x00b4b4b4"; # the spider's abdomen
+      border_fg = "0x008a8a8a"; # its inked edges, lifted to 5.29:1
       error_fg = "0x01c67777"; # the one non-grey, bold
 
       # ASCII on purpose. slstatus prints 年月日 and it is tempting to match
@@ -580,7 +596,7 @@ in
     #
     # This is what makes Ly follow the theme, and it is not where anyone
     # would look for it. Ly 1.4.1 takes genuine 24-bit colour -- the
-    # generated config really does say bg=0x00151515, fg=0x00949494 -- but
+    # generated config really does say bg=0x00151515, fg=0x00b4b4b4 -- but
     # it draws on the Linux VT, and the VT has sixteen colours. The kernel
     # quantises every 24-bit SGR sequence down to one of them and then
     # renders that index out of the CURRENT palette. So the greeter came up
@@ -600,19 +616,19 @@ in
     console.colors = lib.mkDefault [
       "151515" # 0  black -- the field
       "c67777" # 1  red -- the only non-grey
-      "c8c8c8" # 2  green -- "added", read as lighter
-      "949494" # 3  yellow
-      "8a8a8a" # 4  blue -- the AA floor, 5.29:1
-      "a8a8a8" # 5  magenta
-      "bcbcbc" # 6  cyan
-      "d8d8d8" # 7  white
-      "8a8a8a" # 8  bright black -- what every TUI dims with; NOT darker
+      "d8d8d8" # 2  green -- "added", read as lighter
+      "b4b4b4" # 3  yellow
+      "a0a0a0" # 4  blue -- the dimmest printable grey, 6.98:1
+      "c0c0c0" # 5  magenta
+      "d0d0d0" # 6  cyan
+      "e4e4e4" # 7  white
+      "a0a0a0" # 8  bright black -- what every TUI dims with; NOT darker
       "d89090" # 9  bright red
       "ffffff" # 10 bright green
-      "c8c8c8" # 11 bright yellow
-      "949494" # 12 bright blue
-      "c8c8c8" # 13 bright magenta
-      "e4e4e4" # 14 bright cyan
+      "d8d8d8" # 11 bright yellow
+      "b4b4b4" # 12 bright blue
+      "d8d8d8" # 13 bright magenta
+      "f0f0f0" # 14 bright cyan
       "ffffff" # 15 bright white
     ];
 
@@ -631,12 +647,52 @@ in
       # everything else is the symbiote palette, and nothing in bash/bashrc could
       # have fixed it: the overwrite happens later in the same file.
       #
-      # Emptying it is also what keeps parity: bash/bashrc is byte-identical
-      # to origin/artix, and no such default exists there. The one thing
-      # given up with it is the xterm title escape, which that prompt sets
-      # and this one never did -- on Artix too, so st has always been
-      # titled "st" rather than the working directory.
+      # No such default exists on origin/artix either, which is where this
+      # bashrc came from -- though it is no longer that file: `git ls-tree
+      # origin/artix' has no bash/ at all (the imperative build deploys the
+      # shell by hand), and the palette and the attribute vocabulary have
+      # moved it a long way since. The one thing given up with promptInit is
+      # the xterm title escape, which that prompt sets and this one never
+      # did -- on Artix too, so st has always been titled "st" rather than
+      # the working directory.
       promptInit = "";
+
+      # The same overwrite again, one option over, and it had been winning
+      # since this branch began. enableLsColors DEFAULTS TO TRUE and emits
+      # `eval "$(dircolors -b)"' into promptPluginInit, which /etc/bashrc
+      # places AFTER interactiveShellInit -- so stock dircolors replaced the
+      # LS_COLORS that bash/bashrc exports, on every shell, silently.
+      #
+      # Silently is the whole problem: the default database paints
+      # directories 01;34 and symlinks 01;36, and the sixteen console
+      # colours on this desktop map blue and cyan onto greys, so a listing
+      # came out monochrome and plausible. Measured rather than guessed --
+      # `echo ${#LS_COLORS}' in the test VM printed 1906 (the stock database)
+      # where bash/bashrc sets a few hundred characters, and `ls --color
+      # | cat -v' showed ^[[01;36m on a symlink that this desktop styles
+      # with italics and no colour at all.
+      enableLsColors = false;
+    };
+
+    # And a third time, in the same file, from a different option.
+    #
+    # `environment.shellAliases' carries NixOS defaults -- ls, ll and l --
+    # and programs.bash emits them from the same template as promptInit and
+    # promptPluginInit, which is to say AFTER bash/bashrc. So `ll' was
+    # NixOS's `ls -l' and not this repo's `ls -lh --color=auto': the -h was
+    # gone, and a listing printed 10485760 where it meant to print 10M.
+    # (`ls' collided too and did not matter -- `--color=tty' is GNU ls'
+    # synonym for `--color=auto' -- but it is dropped here anyway, so that
+    # bash/bashrc is the only file in this repo that defines what `ls' is.)
+    #
+    # null and not a value: the generator filters nulls out
+    # (programs/bash/bash.nix, `bashAliases'), so this REMOVES the default
+    # rather than restating it somewhere it would drift from. The defaults
+    # are mkDefault, so a plain null outranks them. `l' is NixOS's alone and
+    # is left alone.
+    environment.shellAliases = {
+      ll = null;
+      ls = null;
     };
     # NixOS defaults EDITOR to nano at the same priority. emacsclient reuses a
     # running daemon and falls back to a fresh emacs when there is none.
@@ -969,7 +1025,8 @@ in
       [Settings]
       gtk-theme-name=Graphite-Dark
       gtk-icon-theme-name=Papirus-Dark
-      gtk-cursor-theme-name=Adwaita
+      gtk-cursor-theme-name=Bibata-Modern-Ice
+      gtk-cursor-theme-size=32
       gtk-font-name=Sans 11
       gtk-application-prefer-dark-theme=1
       gtk-xft-antialias=1
@@ -990,7 +1047,8 @@ in
       [Settings]
       gtk-theme-name=Graphite-Dark
       gtk-icon-theme-name=Papirus-Dark
-      gtk-cursor-theme-name=Adwaita
+      gtk-cursor-theme-name=Bibata-Modern-Ice
+      gtk-cursor-theme-size=32
       gtk-font-name=Sans 11
       gtk-application-prefer-dark-theme=1
       gtk-xft-antialias=1
@@ -1024,7 +1082,14 @@ in
           settings."org/gnome/desktop/interface" = {
             gtk-theme = "Graphite-Dark";
             icon-theme = "Papirus-Dark";
-            cursor-theme = "Adwaita";
+            cursor-theme = "Bibata-Modern-Ice";
+            # mkInt32 and not a bare 32: every other value here is a string,
+            # and a bare number is the one thing this attrset cannot take --
+            # dconf writes GVariants, and nixpkgs refuses to guess between
+            # i/u/x/t/n/q/y. org.gnome.desktop.interface declares cursor-size
+            # as `i'. The error names seven constructors and not the schema,
+            # so it reads like a nixpkgs problem rather than a typed one.
+            cursor-size = lib.gvariant.mkInt32 32;
             font-name = "Sans 11";
             color-scheme = "prefer-dark";
           };

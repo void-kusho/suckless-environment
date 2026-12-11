@@ -1,6 +1,6 @@
 # suckless-environment
 
-A minimal Wayland desktop for **NixOS**: dwl, foot, wmenu and slstatus, a
+A minimal Wayland desktop for **NixOS**: dwl, foot, bemenu and slstatus, a
 small suite of C utilities, and Doom Emacs. Monochrome everywhere, Japanese
 input, one toggle:
 
@@ -417,7 +417,7 @@ and Simplified Chinese write 国, 漢 and 直 with the same codepoints and
 different strokes, and Noto Sans CJK ships JP and SC as separate faces for
 exactly that reason. A `conf.d` rule keyed on fontconfig's `lang` swaps the
 JP faces for the SC ones in a `zh_CN` session — interface fonts, and the
-per-glyph fallback in dwl, wmenu and foot. Measured:
+per-glyph fallback in dwl, bemenu and foot. Measured:
 
 ```
 LANG=zh_CN.UTF-8 fc-match sans-serif              Noto Sans CJK JP -> Noto Sans CJK SC
@@ -601,7 +601,40 @@ package added to that list.
 
 **Theme.** Monochrome everywhere: a near-black field (`#151515`), greys up
 to white, and one warm accent (`#c67777`) used for urgency and nothing
-else. Every foreground clears WCAG AA against the field.
+else. Every foreground clears WCAG AA against the field, and the greys sit
+a step above where the wallpaper put them — body text is `#b4b4b4` (8.81:1)
+rather than the sampled `#949494` (6.02:1), because a wallpaper is looked at
+and a bar is read. The field, the emblem and the accent are the image's own
+values and do not move. The pointer is part of the theme too:
+`Bibata-Modern-Ice` at 32 px, white with a dark edge, named in
+`dwl/config.h`.
+
+**Attributes are the second axis, and they carry meaning.** Seven greys is
+not many once a syntax highlighter, a diff, a man page and `ls` all want to
+say something, so each SGR attribute is spent on one meaning, and on the
+same meaning everywhere:
+
+| | means | you see it in |
+|---|---|---|
+| **bold** | a name that binds | keywords, definitions, directories, the active window |
+| *italic* | commentary, not substance | comments, docstrings, symlinks, inactive windows |
+| *oblique* | a name you did not write | builtins, preprocessor, changed lines |
+| <u>underline</u> | something you can follow | paths, filenames, URLs, the matched paren |
+| dim | present, not what you are looking at | grep context, line numbers, separators |
+| reverse | stop and look | setuid, world-writable, a search hit, a selection |
+| strikethrough | gone or broken | removed diff lines, orphan symlinks |
+
+Italic and oblique are two different faces, not one face and a synonym:
+Iosevka ships a true cursive italic — single-storey `a`, cursive `f` and `g`
+— and a separate oblique that is the roman leaning over. `foot/foot.ini`
+names the faces rather than letting fontconfig choose between them, and
+Emacs reaches both through `:slant`. Iosevka also ships nine weights, which
+is why `semi-bold` in `doom/config.el` is a real face and not a synthetic
+smear.
+
+The vocabulary is spent in `bash/bashrc` (`LS_COLORS`, `GREP_COLORS`,
+`GCC_COLORS`, `LESS_TERMCAP_*`, `diff --palette`), `doom/config.el`,
+`tmux/tmux.conf` and `foot/foot.ini`.
 
 It is set in three places, because three different things read three
 different sources:
@@ -716,7 +749,7 @@ templates/laptop/   the /etc/nixos that `nix flake init` writes for a NEW machin
 dwl/                the compositor: vendored dwl 0.9, config.h, its patches
 slstatus/           the bar's text, piped into dwl with -s
 dwm/ st/ dmenu/     vendored, still built by the gate, installed by nothing
-utils/              the C utilities, and the dmenu->wmenu shim
+utils/              the C utilities, and the dmenu->bemenu shim
 doom/               $DOOMDIR: init.el, config.el, packages.el
 wallpapers/         the default wallpaper (programs.suckless-environment.wallpaper)
 bash/ dunst/ fcitx5/ foot/ thunar/ tmux/   deployed by the module
@@ -728,7 +761,7 @@ MODKEY is **Super**.
 
 | Key | Action |
 |-----|--------|
-| `Super+d` / `Super+Return` | the `dmenu` shim (wmenu underneath) / foot |
+| `Super+d` / `Super+Return` | the `dmenu` shim (bemenu underneath) / foot |
 | `Super+e` / `Super+Shift+b` | Thunar / Brave |
 | `Super+v` / `Super+p` | clipboard history / power profile |
 | `Super+i` | interface language (`dmenu-locale`) |

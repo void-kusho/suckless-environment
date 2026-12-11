@@ -18,7 +18,7 @@
     # The symbiote palette, the same values as dwl/config.h, foot.ini and
     # Ly. This file is a documented exception to the origin/artix parity
     # rule on this branch; see AGENTS.md.
-    frame_color = "#6e6e6e"
+    frame_color = "#8a8a8a"
     separator_color = frame
 
     sort = yes
@@ -53,13 +53,13 @@
 # something precisely because there is only one of it.
 [urgency_low]
     background = "#151515"
-    foreground = "#949494"
-    frame_color = "#6e6e6e"
+    foreground = "#b4b4b4"
+    frame_color = "#8a8a8a"
     timeout = 5
 
 [urgency_normal]
     background = "#151515"
-    foreground = "#949494"
+    foreground = "#b4b4b4"
     frame_color = "#ffffff"
     timeout = 10
 

@@ -474,6 +474,7 @@ static struct wlr_pointer_constraint_v1 *active_constraint;
 
 static struct wlr_cursor *cursor;
 static struct wlr_xcursor_manager *cursor_mgr;
+static char cursor_size_str[12];
 
 static struct wlr_scene_rect *root_bg;
 static struct wlr_session_lock_manager_v1 *session_lock_mgr;
@@ -3055,8 +3056,16 @@ setup(void)
 	 * Xcursor themes to source cursor images from and makes sure that cursor
 	 * images are available at all scale factors on the screen (necessary for
 	 * HiDPI support). Scaled cursors will be loaded with each output. */
-	cursor_mgr = wlr_xcursor_manager_create(NULL, 24);
-	setenv("XCURSOR_SIZE", "24", 1);
+	cursor_mgr = wlr_xcursor_manager_create(cursor_theme, cursor_size);
+	/* Clients draw their OWN cursor over their own surfaces -- the
+	 * compositor's image is only what shows outside them -- so the theme and
+	 * the size have to be in the environment every client inherits, or the
+	 * pointer changes shape and size as it crosses a window edge. Upstream
+	 * exports a hardcoded 24 here and no theme at all. */
+	if (cursor_theme)
+		setenv("XCURSOR_THEME", cursor_theme, 1);
+	snprintf(cursor_size_str, sizeof cursor_size_str, "%u", cursor_size);
+	setenv("XCURSOR_SIZE", cursor_size_str, 1);
 
 	/*
 	 * wlr_cursor *only* displays an image on screen. It does not move around

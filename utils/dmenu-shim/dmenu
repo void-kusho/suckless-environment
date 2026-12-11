@@ -1,39 +1,96 @@
 #!/bin/sh
-# dmenu(1) -> wmenu(1), for the Wayland session.
+# dmenu(1) -> bemenu(1), for the Wayland session.
 #
 # utils/common/dmenu.c execs the literal name "dmenu" and speaks dmenu's
-# flags, and dwl/config.h passes dmenu's colour flags. wmenu reads items
-# from stdin and prints the selection to stdout exactly as dmenu does, so
-# the only difference between them is the spelling of the options. That is
-# this file, and it is why none of the C utilities had to change.
+# flags, and dwl/config.h passes dmenu's geometry and colour flags. bemenu
+# reads items from stdin and prints the selection to stdout exactly as
+# dmenu does, so the only difference between them is the spelling of the
+# options. That is this file, and it is why none of the C utilities had to
+# change.
 #
 # Installed as $PREFIX/bin/dmenu by utils/Makefile. The X11 dmenu package is
 # NOT installed on this branch, so nothing shadows it.
 #
-# Translation table, read off wmenu 0.2.0 (menu.c:menu_getopts):
+# WHY bemenu AND NOT wmenu. This shim drove wmenu 0.2.0 until someone
+# looked at the menu. wmenu is a layer-shell surface anchored to a screen
+# edge and spanning its entire width, and it has no geometry options at
+# all -- no x, y or width, no centring, no border. Its whole flag set is
+# `-biPv -f -l -o -p -N -n -M -m -S -s'. So `-c' and `-bw 1', which
+# dwl/config.h passes on EVERY menu, had nowhere to go and this file
+# dropped them, and Super+d opened a full-width strip across the top of the
+# screen where the X11 branch has a centred box. That is not a setting
+# anyone forgot; it is the only shape wmenu can take. Upstream was asked
+# for centring and declined to carry the patch
+# (codeberg.org/adnano/wmenu issue #68, answered 2025-11-19), and 0.2.0 is
+# still the current release, so the choice was a seventh vendored tree or a
+# menu that already has the options. bemenu has them, and it is dmenu's own
+# design: -c, -B, -l, -p, -i, -b, a monitor flag, and the colours split
+# finer than dmenu splits them.
 #
-#   dmenu        wmenu    note
-#   -p PROMPT    -p       same
-#   -l LINES     -l       same
+# Translation table, read off bemenu 0.6.23 (bemenu --help, bemenu(1)):
+#
+#   dmenu        bemenu   note
+#   -p PROMPT    -p       same, and passed even when empty -- see below
+#   -l LINES     -l       same -- but see "defaults" below
 #   -i           -i       same
 #   -b           -b       same (menu at the bottom)
-#   -fn FONT     -f       VALUE DIFFERS -- see below
-#   -nb COLOR    -N       normal background
-#   -nf COLOR    -n       normal foreground
-#   -sb COLOR    -S       selection background
-#   -sf COLOR    -s       selection foreground
-#   -c           --       centred: wmenu has no equivalent, dropped
-#   -bw N        --       border width: no equivalent, dropped
-#   -m N         --       dmenu takes a monitor INDEX, wmenu takes an output
-#                         NAME (-o). There is no reliable mapping between
-#                         them, so this is dropped; wmenu then uses the
-#                         focused output, which is what the index meant.
+#   -c           -c       centred. This is the flag the move was for.
+#   -bw N        -B N     border width, plus --bdr for its colour
+#   -fn FONT     --fn     VALUE DIFFERS -- see below
+#   -nb COLOR    --nb     normal background, and four more slots
+#   -nf COLOR    --nf     normal foreground, and four more slots
+#   -sb COLOR    --hb     SPELLING TRAP: bemenu's --sb is NOT dmenu's -sb.
+#   -sf COLOR    --hf     In bemenu "selected" means an item MARKED with
+#                         Ctrl-Return and "highlighted" means the one under
+#                         the cursor, which is what dmenu calls selected.
+#                         Both are set below, so the two cannot disagree.
+#   -m N         --       dmenu takes a monitor INDEX. bemenu's -m takes an
+#                         index too, but only on X11: its Wayland backend
+#                         reads the argument as an output NAME (bemenu(1),
+#                         -m). There is no reliable mapping, so this is
+#                         dropped; bemenu then uses the focused output,
+#                         which is what the index meant.
+#   -x -y -w     --       the X11 xyw patch's geometry. No caller passes
+#                         them, and bemenu's -x is PASSWORD mode, so they
+#                         must never be forwarded by accident.
 #
-# Colours pass through untouched: wmenu's parse_color() skips a leading '#'
-# (menu.c:68), so "#151515" and "151515" are both accepted.
+# THE COLOURS DO NOT PASS THROUGH ONE FOR ONE. dmenu paints four colours;
+# bemenu paints fourteen, and every slot this file leaves unset keeps
+# bemenu's own default, which is a blue that belongs to no palette here.
+# Three of those slots are on screen in every menu: the title (each dmenu-*
+# utility passes -p), the filter (the text you type), and the cursor. So
+# each dmenu colour is fanned out over every bemenu slot it covers:
 #
-# The font does NOT pass through. dmenu takes a fontconfig pattern
-# ("Iosevka Nerd Font:size=14"); wmenu's -f is a Pango font description
+#   -nb -> --nb --tb --fb --ab --cb   normal, title, filter, alternating,
+#                                     and what the cursor sits on
+#   -nf -> --nf --ff --af --cf        normal, filter, alternating, cursor
+#   -sb -> --hb --sb --bdr --tf       cursor line, marked line, border, and
+#                                     the PROMPT -- see below
+#   -sf -> --hf --sf
+#
+# --tf takes the SELECTION colour and not the normal one, which is the one
+# place this file does not simply translate. dmenu's inlinePrompt patch has
+# a scheme of its own for the prompt and artix sets it equal to SchemeNorm,
+# so the prompt is drawn in body text and reads as the first item of the
+# list rather than as the question. Every dmenu-* utility here asks a real
+# question -- "session", "clipboard", "language: ja_JP.UTF-8" -- and the
+# four colours dwl passes leave exactly one way to say so without inventing
+# a fifth: draw it in the emblem's white, on the normal background. No
+# block, no second colour, just the one hierarchy the palette already has.
+#
+# --cf AND NOT --cb IS THE CURSOR, whatever the two names suggest. bemenu
+# draws the text cursor as a filled rectangle in the "cursor foreground"
+# colour and --cb is only what lies under it, so --cf set to the menu's
+# background paints the cursor in the background colour and the input field
+# has no cursor at all -- not a missing feature, an invisible one, and the
+# menu still works, so nothing complains. Measured: with --cf "#151515" the
+# whole input row is 100 % #151515; with --cf "#949494" a 198-pixel block
+# appears at the left edge of it. The border takes -sb because that is
+# where the X11 border patch takes it from -- XSetWindowBorder with
+# scheme[SchemeSel][ColBg] (dmenu/patches/dmenu-border-*.diff).
+#
+# The font does NOT pass through either. dmenu takes a fontconfig pattern
+# ("Iosevka Nerd Font:size=14"); bemenu's --fn is a Pango font description
 # ("Iosevka Nerd Font 14"). Handed the fontconfig form, Pango reads the
 # whole string as a family name, fails to find it, and falls back to a
 # default face at a default size -- the menu still appears, in the wrong
@@ -41,18 +98,46 @@
 
 set -eu
 
+# DEFAULTS. On X11 these were compiled into dmenu/config.h, which this
+# branch does not build, so they have to live here instead.
+#
+#   lines=5     dmenu/config.h's `lines = 5'. Every dmenu-* utility passes
+#               its own -l, but dmenu_run_desktop passes none, and without
+#               this the application list is a single horizontal row of
+#               names -- which is exactly what the top of the screen showed
+#               while this shim drove wmenu.
+#   width=0.4   stands in for dmenu/config.h's `min_width = 500'. dmenu's
+#               centre patch sizes the box to its content and clamps it,
+#               MIN(MAX(max_textw() + promptw, min_width), screen width).
+#               bemenu cannot fit to content: -W is a fraction of the
+#               output's width and nothing else, so the floor has to become
+#               a fraction and the fraction has to cover the WIDEST menu,
+#               not the typical one. Both monitors this desktop drives are
+#               1920 wide (dwl/config.h monrules), where 0.4 is 768 px --
+#               above the 500 px floor on purpose. The binding case is
+#               dmenu-locale: bemenu indents every row of a vertical list
+#               by the title's width, exactly as dmenu does (dmenu.c,
+#               drawmenu: `drawitem(item, x, y += bh, mw - x)' with x past
+#               promptw), so its prompt "language: ja_JP.UTF-8" and its
+#               longest entry "pt_BR.utf8 Portugues (Brasil)" have to fit
+#               on one row together. At 0.33 they did not, and the entries
+#               were cut off mid-word against the border.
+lines=5
+width=0.4
+
 font=""
 prompt=""
-lines=""
 nocase=""
 bottom=""
+centred=""
+border=""
 normbg=""
 normfg=""
 selbg=""
 selfg=""
 
 # Parse dmenu's options. This consumes "$@" entirely, which is what lets the
-# second half rebuild the positional parameters for wmenu.
+# second half rebuild the positional parameters for bemenu.
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		-p)  prompt="$2"; shift 2 ;;
@@ -62,13 +147,17 @@ while [ "$#" -gt 0 ]; do
 		-nf) normfg="$2"; shift 2 ;;
 		-sb) selbg="$2";  shift 2 ;;
 		-sf) selfg="$2";  shift 2 ;;
+		-bw) border="$2"; shift 2 ;;
 		-i)  nocase=1;    shift ;;
 		-b)  bottom=1;    shift ;;
-		# X11-only. Dropped rather than forwarded: wmenu exits with its
-		# usage message on an unknown option, and the menu never appears.
-		-c)  shift ;;
-		-bw) shift 2 ;;
+		-c)  centred=1;   shift ;;
+		# X11-only, or spelled differently enough to be dangerous. Dropped
+		# rather than forwarded: bemenu exits with its usage message on an
+		# unknown option, and the menu never appears.
 		-m)  shift 2 ;;
+		-x)  shift 2 ;;
+		-y)  shift 2 ;;
+		-w)  shift 2 ;;
 		*)   shift ;;
 	esac
 done
@@ -79,14 +168,38 @@ done
 # would simply never appear. POSIX exempts every command of an AND-OR list
 # except the last -- the list's own status is not exempt.
 set --
-if [ -n "$prompt" ]; then set -- "$@" -p "$prompt"; fi
-if [ -n "$lines"  ]; then set -- "$@" -l "$lines";  fi
-if [ -n "$nocase" ]; then set -- "$@" -i;           fi
-if [ -n "$bottom" ]; then set -- "$@" -b;           fi
-if [ -n "$normbg" ]; then set -- "$@" -N "$normbg"; fi
-if [ -n "$normfg" ]; then set -- "$@" -n "$normfg"; fi
-if [ -n "$selbg"  ]; then set -- "$@" -S "$selbg";  fi
-if [ -n "$selfg"  ]; then set -- "$@" -s "$selfg";  fi
+set -- "$@" -l "$lines"
+# dmenu reserves (lines + 1) rows whether or not that many items match;
+# bemenu shrinks to the matches instead, so a centred box walks up the
+# screen under the cursor as you type. Only meaningful with a list.
+if [ "$lines" -gt 0 ] 2>/dev/null; then set -- "$@" --fixed-height; fi
+# -p is passed even when EMPTY, and that is not a no-op: bemenu titles its
+# own menu "bemenu" when nothing else does, and draws that title in the
+# filter row. dmenu_run_desktop passes no prompt, so Super+d opened a
+# centred box with the word "bemenu" sitting in it. An empty title clears
+# it, and an empty title is what dmenu with no -p looks like.
+set -- "$@" -p "$prompt"
+if [ -n "$nocase"  ]; then set -- "$@" -i;             fi
+if [ -n "$bottom"  ]; then set -- "$@" -b;             fi
+if [ -n "$centred" ]; then set -- "$@" -c -W "$width"; fi
+if [ -n "$border"  ]; then set -- "$@" -B "$border";   fi
+
+if [ -n "$normbg" ]; then
+	set -- "$@" --nb "$normbg" --tb "$normbg" --fb "$normbg" \
+	            --ab "$normbg" --cb "$normbg"
+fi
+if [ -n "$normfg" ]; then
+	set -- "$@" --nf "$normfg" --ff "$normfg" \
+	            --af "$normfg" --cf "$normfg"
+fi
+if [ -n "$selbg" ]; then
+	# --tf here and not with the normal foreground: the prompt is the
+	# question, not the first answer. See the colour note at the top.
+	set -- "$@" --hb "$selbg" --sb "$selbg" --bdr "$selbg" --tf "$selbg"
+fi
+if [ -n "$selfg" ]; then
+	set -- "$@" --hf "$selfg" --sf "$selfg"
+fi
 
 # fontconfig "Family:size=N" (or ":pixelsize=N") -> Pango "Family N".
 # Any other fontconfig property is dropped; Pango has no syntax for it.
@@ -94,10 +207,10 @@ if [ -n "$font" ]; then
 	family=${font%%:*}
 	size=$(printf '%s' "$font" | sed -n 's/.*:\(pixel\)\{0,1\}size=\([0-9][0-9]*\).*/\2/p')
 	if [ -n "$size" ]; then
-		set -- "$@" -f "$family $size"
+		set -- "$@" --fn "$family $size"
 	else
-		set -- "$@" -f "$family"
+		set -- "$@" --fn "$family"
 	fi
 fi
 
-exec wmenu "$@"
+exec bemenu "$@"

@@ -5,7 +5,7 @@
 # This is the X11 branch's dmenu/dmenu_path_desktop with one change: it no
 # longer shells out to `stest'. stest ships with the dmenu package, and the
 # dmenu package is not installed on this branch -- its only binary we still
-# want is the menu itself, and that is wmenu behind utils/dmenu-shim/dmenu.
+# want is the menu itself, and that is bemenu behind utils/dmenu-shim/dmenu.
 # `stest -fl DIR...' lists the contents of each directory argument and keeps
 # the regular files, skipping dotfiles; the glob below does the same thing,
 # and does it more narrowly, since it matches only *.desktop.

@@ -34,18 +34,57 @@ static const int topbar                    = 1;  /* 0 means bottom bar */
 static const char *fonts[]                 = {"Iosevka Nerd Font:size=14"};
 
 /*
+ * The pointer. dwl 0.9 hardcodes both of these -- wlr_xcursor_manager_create(
+ * NULL, 24) and setenv("XCURSOR_SIZE", "24") -- so they are options here only
+ * because dwl-cursor-*.diff makes them options; there is nothing to set in the
+ * environment that the compositor would read.
+ *
+ * A NULL theme means "the `default' theme", and what that resolved to on this
+ * desktop was the stock X11 left_ptr: a thin black arrow with a one-pixel white
+ * outline, 13 px of actual glyph. On a field that is 59.6 % #151515 the fill IS
+ * the background, and all that is left to see is the outline. Bibata-Modern-Ice
+ * is the opposite shape -- a white body with a dark edge, so the pointer is the
+ * one thing on screen drawn in the emblem's own colour -- and it carries 145
+ * cursor names, which is what makes the resize edges, the text bar and the link
+ * hand actually differ instead of all falling back to the arrow.
+ *
+ * 32 and not 24 for the same reason the greys were lifted: this desktop is
+ * read on dark panels, and 24 px was chosen by upstream for nobody in
+ * particular. Bibata ships 16/20/22/24/28/32/40/48/56/64/72/80/88/96, so 32 is
+ * a real rendered size and not a scaled 24.
+ */
+static const char *cursor_theme            = "Bibata-Modern-Ice";
+static const unsigned int cursor_size      = 32;
+
+/*
  * The symbiote palette, sampled from wallpapers/spider_wallpaper_full_hd_1920x1080.jpg
  * rather than invented. Over its 2 073 600 pixels:
  *
  *   #151515   59.6 %  the black field          -> background, root
  *   #161616   25.1 %  (same field, one step)
  *   #ffffff    5.5 %  the emblem and the eyes  -> selection, focused border
- *   #949494    1.5 %  the spider's abdomen     -> normal text
+ *   #949494    1.5 %  the spider's abdomen     -> normal text, LIFTED below
  *   #3d3d3d    p90    the inked brush edges    -> backgrounds only (see SYM_EDGE)
  *
  * 88 % of the image is near-black, 5.5 % near-white, 6 % mid. That is the
  * whole theme: black and white, with exactly two greys in between and one
  * colour that is not grey at all.
+ *
+ * TWO of those samples are not used at the value they were sampled at, and
+ * neither exception is taste. A wallpaper is looked at; a bar, a menu and a
+ * terminal are READ, and read on panels darker than the one this was
+ * sampled on. The abdomen's #949494 is 6.02:1 against the field and the
+ * brush edge's #3d3d3d is 1.68:1 -- the first is thin, the second is a
+ * border nobody can see. So the grey RAMP is lifted one step and the
+ * ANCHORS are not: the field, the emblem and the one non-grey stay exactly
+ * where the image put them, and every grey between them moves up.
+ * #949494 -> #b4b4b4 is 6.02:1 -> 8.81:1, and the edge lands on #8a8a8a,
+ * 5.29:1 -- clear of the 4.5:1 floor for TEXT, not merely of the 3:1 a
+ * boundary needs.
+ *
+ * The same lift is applied value for value in foot/foot.ini, dunst/dunstrc,
+ * tmux/tmux.conf, doom/config.el and nix/module.nix (Ly, console.colors).
+ * A ramp that moves in one file only is two palettes.
  *
  * #c67777 is that one colour, and it is spent only on urgency. Nothing else
  * in this desktop is allowed to be chromatic.
@@ -53,13 +92,15 @@ static const char *fonts[]                 = {"Iosevka Nerd Font:size=14"};
 #define SYM_BLACK   0x151515ff /* the field */
 #define SYM_DEEP    0x0d0d0dff /* below the field: bar on an unfocused monitor */
 /* Lifted from the wallpaper's own #3d3d3d, which measured 1.68:1 against
- * the field -- an unfocused border you could not actually see. #6e6e6e is
- * 3.58:1, over the 3:1 WCAG floor for a UI boundary, and still obviously
- * not the white of a focused one. #3d3d3d survives in this palette only
+ * the field -- an unfocused border you could not actually see. #8a8a8a is
+ * 5.29:1, past the 4.5:1 floor for text and well over the 3:1 a UI boundary
+ * needs, and still obviously not the white of a focused one. It replaced
+ * #6e6e6e (3.58:1), which cleared the boundary floor and nothing else.
+ * #3d3d3d survives in this palette only
  * as a BACKGROUND (Doom's region, tmux's message bar), where it is the
  * darker half of the pair and carries no glyphs itself. */
-#define SYM_EDGE    0x6e6e6eff /* inked edge: unfocused border, 3.58:1 */
-#define SYM_GREY    0x949494ff /* the abdomen: normal text */
+#define SYM_EDGE    0x8a8a8aff /* inked edge: unfocused border, 5.29:1 */
+#define SYM_GREY    0xb4b4b4ff /* the abdomen, lifted: normal text, 8.81:1 */
 #define SYM_WHITE   0xffffffff /* the emblem: selection, focused border */
 #define SYM_URGENT  0xc67777ff /* the only non-grey */
 
@@ -202,11 +243,11 @@ static const enum libinput_config_tap_button_map button_map = LIBINPUT_CONFIG_TA
 /* commands */
 /* The dmenu-* utilities are unchanged from the X11 branch: they speak
  * dmenu's pipe protocol and its flags, and utils/dmenu-shim translates
- * those flags to wmenu. So the argument lists below stay byte-comparable
+ * those flags to bemenu. So the argument lists below stay byte-comparable
  * with dwm/config.h -- only the colours differ. */
 static const char dmenufont[]   = "Iosevka Nerd Font:size=14";
 static const char col_bg[]      = "#151515";
-static const char col_fg[]      = "#949494";
+static const char col_fg[]      = "#b4b4b4";
 static const char col_sel[]     = "#ffffff";
 static const char col_selfg[]   = "#151515";
 

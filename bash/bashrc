@@ -22,23 +22,92 @@ alias ls='ls --color=auto'
 alias ll='ls -lh --color=auto'
 alias la='ls -lah --color=auto'
 alias grep='grep --color=auto'
-alias diff='diff --color=auto'
 
-# The same palette as the rest of the desktop, as 24-bit SGR triples:
-#   #8a8a8a 138,138,138   #949494 148,148,148
-#   #c8c8c8 200,200,200   #ffffff 255,255,255   #c67777 198,119,119
+# The same palette as the rest of the desktop, as 24-bit SGR triples --
+# decimal, which is why a grep for the hex values does not find this file:
+#   #a0a0a0 160,160,160   #b4b4b4 180,180,180
+#   #d8d8d8 216,216,216   #ffffff 255,255,255   #c67777 198,119,119
 #
-# Separated by LUMINANCE rather than hue, exactly as foot.ini and Doom are.
+# These are the LIFTED greys. See the palette comment in dwl/config.h: the
+# anchors are the wallpaper's own values and every grey between them is a
+# step brighter than the image's, because a wallpaper is looked at and a
+# terminal is read.
+#
+# Separated by LUMINANCE rather than hue, exactly as foot.ini and Doom are
+# -- and by ATTRIBUTE, which is the rest of the answer. Seven greys is not
+# many once ls, grep, a diff, a man page and a compiler all want to say
+# something, so the desktop spends SGR attributes as a second vocabulary,
+# and spends each one on one meaning everywhere it appears:
+#
+#   bold (1)           a name that binds: a directory, a definition, a match
+#   italic (3)         commentary, not substance: a symlink, a note, a doc
+#   underline (4)      something you can follow: a path, a filename, a URL
+#   dim (2)            present, but not what you are looking at: context,
+#                      line numbers, separators
+#   reverse (7)        stop and look: setuid, world-writable, a selection
+#   strikethrough (9)  gone or broken: a removed line, an orphan symlink
+#
+# The table is in README.md under Theme, and foot/foot.ini gives the terminal
+# a real bold and a real italic FACE to render 1 and 3 with -- without those
+# three font-* lines, half of this vocabulary is a slant the font does not
+# have.
+#
 # The ONE place hue survives is the grep match itself -- it has to be found
 # at a glance in a wall of output, and that is what the single accent is
 # for. Bold is spent on the same thing, so a match reads even where the
 # terminal has no truecolor.
-export GREP_COLORS='ms=1;38;2;198;119;119:mc=1;38;2;198;119;119:sl=:cx=:fn=38;2;255;255;255:ln=38;2;148;148;148:bn=38;2;148;148;148:se=38;2;138;138;138'
+#
+# cx=2 is the quiet half of that: dimming the CONTEXT lines does as much for
+# `grep -C3' as brightening the match, and costs no colour at all.
+export GREP_COLORS='ms=1;4;38;2;198;119;119:mc=1;4;38;2;198;119;119:sl=:cx=2:fn=4;38;2;255;255;255:ln=2;38;2;180;180;180:bn=2;38;2;180;180;180:se=2;38;2;160;160;160'
 
-# Directories white (the emblem: what you navigate by), executables bright,
-# symlinks mid-grey, archives in the accent, everything else inherits the
-# terminal's foreground.
-export LS_COLORS='di=1;38;2;255;255;255:ln=38;2;148;148;148:ex=38;2;200;200;200:*.tar=38;2;198;119;119:*.zip=38;2;198;119;119:*.gz=38;2;198;119;119:*.md=38;2;200;200;200:*.json=38;2;200;200;200:*.sh=38;2;200;200;200'
+# Directories white and bold (the emblem: what you navigate by), executables
+# bold one step down, symlinks ITALIC because they are a reference rather
+# than a thing, and the three that should stop you -- setuid, setgid and
+# world-writable -- in REVERSE, which no amount of grey can be mistaken for.
+# A broken symlink is struck through: `or' is the orphan, and on a
+# monochrome `ls' it used to be just another grey name.
+#
+# Device nodes, sockets and fifos are underlined rather than coloured: they
+# are things you open, not things you read.
+export LS_COLORS='di=1;38;2;255;255;255:ln=3;38;2;180;180;180:or=9;38;2;198;119;119:mi=9;2;38;2;160;160;160:ex=1;38;2;216;216;216:so=4;38;2;180;180;180:pi=4;38;2;180;180;180:bd=4;38;2;216;216;216:cd=4;38;2;216;216;216:su=7;38;2;198;119;119:sg=7;38;2;198;119;119:ca=7;38;2;198;119;119:tw=7;38;2;255;255;255:ow=7;38;2;180;180;180:st=7;38;2;216;216;216:*.tar=38;2;198;119;119:*.tgz=38;2;198;119;119:*.zip=38;2;198;119;119:*.gz=38;2;198;119;119:*.xz=38;2;198;119;119:*.zst=38;2;198;119;119:*.bz2=38;2;198;119;119:*.7z=38;2;198;119;119:*.md=3;38;2;216;216;216:*.org=3;38;2;216;216;216:*.txt=3;38;2;216;216;216:*.json=38;2;216;216;216:*.yaml=38;2;216;216;216:*.yml=38;2;216;216;216:*.toml=38;2;216;216;216:*.nix=38;2;216;216;216:*.sh=1;38;2;216;216;216'
+
+# diff(1) has a palette of its own and no environment variable for it, so it
+# rides on the alias above. A removal is STRUCK THROUGH and dimmed and an
+# addition is bold: on a colour terminal red and green carry that, and here
+# nothing would have. Headers are underlined, line numbers dim.
+alias diff='diff --color=auto --palette="ad=1;38;2;255;255;255:de=9;2;38;2;180;180;180:hd=4;38;2;216;216;216:ln=2;38;2;160;160;160"'
+
+# man(1). Without this a man page is one weight and one grey, because groff
+# emits overstrike and less renders it through these capabilities -- which
+# are unset, so bold headings and italic arguments arrive as plain text.
+# md is "start bold" (section headings, the command's own name), us is
+# "start underline" (every argument and option name), so is "standout" (the
+# status line and a search match).
+#
+# MANROFFOPT=-c is not optional company: groff 1.23's grotty emits its own
+# SGR sequences by default, less passes them through untouched, and the
+# capabilities below are never consulted -- the page looks almost right,
+# which is the worst outcome, since the bold is groff's idea of bold and
+# not this palette's. -c puts grotty back to overstrike and gives less the
+# job.
+export MANROFFOPT='-c'
+export LESS='-R'
+export LESS_TERMCAP_mb=$'\e[1;38;2;198;119;119m'
+export LESS_TERMCAP_md=$'\e[1;38;2;255;255;255m'
+export LESS_TERMCAP_me=$'\e[0m'
+export LESS_TERMCAP_us=$'\e[3;38;2;216;216;216m'
+export LESS_TERMCAP_ue=$'\e[0m'
+export LESS_TERMCAP_so=$'\e[7;38;2;180;180;180m'
+export LESS_TERMCAP_se=$'\e[0m'
+
+# Compiler diagnostics. There is no compiler in the system -- toolchains come
+# from `nix shell nixpkgs#...' -- so this is set for the shells that bring
+# one, and gcc and clang both read it. error in the accent, note in italic
+# because it is commentary on the error above it, the locus (file:line:col)
+# underlined like every other path here, and a suggested deletion struck
+# through.
+export GCC_COLORS='error=01;38;2;198;119;119:warning=01;38;2;216;216;216:note=03;38;2;160;160;160:caret=01;38;2;255;255;255:locus=04;38;2;180;180;180:quote=01:path=04;38;2;255;255;255:fixit-insert=04;38;2;255;255;255:fixit-delete=09;38;2;198;119;119:diff-filename=01;04:diff-hunk=02:diff-delete=09;38;2;198;119;119:diff-insert=01;38;2;255;255;255:type-diff=01:fnname=01;38;2;255;255;255'
 
 # --- Editor: Doom Emacs ---
 # emacsclient reuses a running daemon when there is one and falls back to a
@@ -63,14 +132,14 @@ alias ....='cd ../../..'
 alias modrinth='flatpak run com.modrinth.ModrinthApp'
 
 # --- Prompt: user@host cwd (git-branch) $  —  symbiote ---
-# The same palette as dwl, foot, dunst and Ly: #6e6e6e context, #949494
+# The same palette as dwl, foot, dunst and Ly: #a0a0a0 context, #b4b4b4
 # body, #ffffff for the two things worth looking at (where you are, and
 # where to type). No hue at all -- the one non-grey in this desktop,
 # #c67777, is spent on errors and urgency, and a prompt is neither.
 parse_git_branch() {
     git branch 2>/dev/null | sed -n 's/^\* \(.*\)/ (\1)/p'
 }
-PS1='\[\e[38;2;138;138;138m\]\u@\h\[\e[0m\] \[\e[38;2;255;255;255m\]\W\[\e[38;2;148;148;148m\]$(parse_git_branch)\[\e[0m\] \[\e[38;2;255;255;255m\]\$\[\e[0m\] '
+PS1='\[\e[38;2;160;160;160m\]\u@\h\[\e[0m\] \[\e[38;2;255;255;255m\]\W\[\e[38;2;180;180;180m\]$(parse_git_branch)\[\e[0m\] \[\e[38;2;255;255;255m\]\$\[\e[0m\] '
 
 # --- Completion ---
 [ -f /etc/bash_completion ] && . /etc/bash_completion

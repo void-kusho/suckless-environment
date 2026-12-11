@@ -7,7 +7,7 @@ include config.mk
 COMMON_OBJ = common/util.o
 DMENU_OBJ  = common/dmenu.o
 
-# Shell utilities installed alongside the binaries. dmenu is the wmenu
+# Shell utilities installed alongside the binaries. dmenu is the bemenu
 # shim: common/dmenu.c execs the literal name "dmenu", so one must exist on
 # PATH, and on this branch the X11 dmenu package is not installed.
 SCRIPTS = dmenu-shim/dmenu dmenu-shim/dmenu_path_desktop \
