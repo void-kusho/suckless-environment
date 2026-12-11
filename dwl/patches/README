@@ -1,0 +1,94 @@
+Patches applied to dwl 0.9, in this exact order (see nix/packages.nix):
+
+  1. dwl-bar-20261211-0.9.diff
+                      dwm's bar: tags, layout symbol, window title and a
+                      status area fed from dwl's stdin.  Adds drwl.h and the
+                      fcft + pixman build inputs.
+                      https://codeberg.org/dwl/dwl-patches/src/branch/main/patches/bar
+
+  2. dwl-snail-20261211-0.9.diff
+                      the `snail' layout -- dwl's scalable equivalent of
+                      dwm's fibonacci spiral, which is layouts[0] and the
+                      default layout on this desktop.
+                      https://codeberg.org/dwl/dwl-patches/src/branch/main/patches/snail
+
+  3. dwl-dwindle-20261211-0.9.diff
+                      the `dwindle' layout, rebased onto 1+2.
+
+  4. dwl-adaptive-sync-20261211-0.9.diff
+                      variable refresh rate, per output, as a field in
+                      MonitorRule.  NOT from the collection -- written here;
+                      see its own header for why nothing outside the
+                      compositor could supply it.
+
+The first three are rebases, and none of them is upstream's file verbatim.  What
+was taken from the collection (codeberg.org/dwl/dwl-patches at 16c5943) and
+what had to be redone:
+
+  * bar      upstream's bar.patch is a 0.8-era patch -- it applies to a
+             pristine dwl 0.8 tree with zero rejects and fails 13 hunks on
+             0.9.  The collection has rebased `ipc' to 0.9 but not `bar',
+             and no public 0.9 bar patch exists (checked upstream and two
+             forks).  Rebased here by three-way merge rather than by hand:
+             commit 0.8, commit 0.8+bar, commit 0.9 as a SIBLING of 0.8,
+             then cherry-pick.  That leaves 10 conflicts in dwl.c and 1 in
+             config.def.h instead of 13 blind rejects.
+
+             Three of those resolutions were judgement calls, recorded here
+             because a future rebase will meet them again:
+
+               - git put the bar's `click' field into 0.9's NEW `Axis'
+                 struct instead of `Button'.  It merges onto the first
+                 structurally similar struct and says nothing.
+               - TAGMASK must use LENGTH(tags), not 0.9's TAGCOUNT: the
+                 bar's config.def.h drops the TAGCOUNT define entirely.
+               - 0.9's xytonode() already resolves pc/pl through
+                 toplevel_from_wlr_surface(), so the bar patch's 0.8-era
+                 tree walk is dead code whose results are overwritten.
+                 Took 0.9's version and dropped the walk.
+
+  * snail    upstream's snail-0.8.patch applies to 0.9 with offsets and one
+             fuzzy hunk.  Re-exported here as applied, so it is exact.
+
+  * dwindle  upstream's dwindle.patch conflicts with snail, as it did on the
+             guix-wayland branch for 0.8.  Two hunks had to be placed by
+             hand: the `static void dwindle(Monitor *m);' forward
+             declaration, which snail moves, and the layouts[] entry plus
+             its Super+r binding in config.def.h.
+
+Verified: the result compiles against wlroots 0.20.2 with XWayland, links
+fcft and pixman, runs (`dwl -v'), and installs
+share/wayland-sessions/dwl.desktop.
+
+dwl/config.h is written against the RESULT of all three and will not compile
+without them.
+
+Not applied, and why:
+
+  * ipc      dwl-patches' ipc.patch DOES apply cleanly to 0.9 and advertises
+             zdwl_ipc_manager_v2 version 2.  It is still left out, because
+             nothing here needs it and the clients that would are broken:
+             dwl sends event 10 as focused_geometry(int,int,int,int), while
+             Noctalia's copy of the protocol declares event 10 as x(int) and
+             nixpkgs' dwlb stops at event 9 altogether.  dwl emits that
+             event on every status update for any client bound at version 2,
+             so both desync the wire and disconnect.  The bar above is
+             in-process and has no protocol to get out of step.
+
+  * bar-recolr
+             reloads the colour scheme at runtime; it does NOT add dwm's
+             status2d `^c#rrggbb^' escapes.  No patch in the collection
+             does.
+
+             This is not cosmetic and it is not optional to handle.  dwl's
+             bar prints the status text verbatim, so slstatus' escapes were
+             DRAWN -- the first boot of the VM showed
+
+                 ^c#a9b1d6^ --%^c#a9b1d6^--^c#16161e^ | ^c#7dcfff^ ...
+
+             across the top of the screen.  Fixed by stripping the escapes
+             from slstatus/config.h, which AGENTS.md records as a parity
+             exception, rather than by teaching the bar to parse them: the
+             palette here is monochrome by design, so per-segment colour had
+             nothing left to say.  If a future branch wants colour back,
+             this is the patch to write.

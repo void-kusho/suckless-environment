@@ -4,23 +4,26 @@
 #
 # What it provides:
 #
-#   * Tools:    dwm (+ Fibonacci, systray, ...), dmenu (+ desktoponly),
-#               st (+ kitty-graphics, ligatures, ...), slstatus
+#   * Tools:    dwl (+ bar, snail, dwindle), foot, wmenu behind the dmenu
+#               shim, slstatus (fed into dwl's bar with -s)
 #   * Utils:    battery-notify, brightness-notify, dmenu-session,
 #               dmenu-cpupower, dmenu-clip, dmenu-clipd
 #   * Session:  dunst, clipboard daemon, polkit agent, fcitx5 (mozc),
 #               battery monitor loop, slstatus supervisor loop --
 #               all started by the dwm launcher
-#   * Desktop:  thunar, brave, flameshot, feh, betterlockscreen,
-#               brightnessctl, xdotool, pactl, appimage-run ...
+#   * Desktop:  thunar, brave, grim+slurp, swaybg, swaylock,
+#               brightnessctl, wl-clipboard, pactl, appimage-run ...
 #   * System:   br/abnt2 keyboard, backlight udev rules,
 #               power-profiles-daemon (for dmenu-cpupower), bluetooth,
 #               PipeWire audio, NetworkManager, CJK/Nerd fonts
 #
-# Login: Ly, on tty1, themed Tokyo Night, with dwm as its default session.
-# Set services.displayManager.ly.enable = false for the other flow -- a TTY
-# login and `startx` -- which the module wires up automatically in that case.
-# Another greeter (greetd, SDDM) works too; see displayManagerEnabled below.
+# Login: Ly, on tty1, themed to the symbiote palette, with dwl as its
+# default session.
+# Set services.displayManager.ly.enable = false and the session is started
+# by running `dwl-session' from a TTY. There is no startx equivalent to wire
+# up any more and none is needed: dwl needs no display server to be brought
+# up first, so the launcher IS the whole flow. Another greeter (greetd,
+# SDDM) works too -- all it has to do is read share/wayland-sessions.
 #
 # Machine-specific bits (monitor layouts, pointer warp) do NOT belong here:
 # the session sources ~/.config/suckless/autostart.sh if present. The
@@ -38,20 +41,100 @@ let
 
   packages = import ./packages.nix { inherit pkgs; };
 
-  # dwm launcher: starts the session daemons and supervisor loops, then
-  # execs the real window manager. Used by BOTH login flows (display
-  # managers see it as the "none+dwm" session; startx reaches it through
-  # the generated xinitrc).
+  # What runs INSIDE the session, once the compositor is up.
+  #
+  # This is a separate script and not a few lines of the launcher because
+  # of how Wayland starts: on X11 the server was already running and
+  # $DISPLAY already set when the window manager was exec'd, so daemons
+  # could be started before it. Here nothing exists until dwl does --
+  # there is no socket, no WAYLAND_DISPLAY, and every one of these
+  # programs is a Wayland client. Started early they do not fail loudly;
+  # swaybg and swayidle exit, fcitx5 comes up without a compositor to
+  # talk to, and the desktop looks merely "wrong".
+  #
+  # dwl's own -s flag is the hook for this: run() creates the socket, sets
+  # WAYLAND_DISPLAY, starts the backend, and only then forks /bin/sh -c on
+  # this script (dwl.c:2603-2626). So everything below can assume a
+  # compositor.
+  dwl-autostart = pkgs.writeShellScript "dwl-autostart" ''
+    start_daemon() {
+      command -v "$1" >/dev/null || return 0
+      # Match the full store path rather than the process name. A package
+      # built with makeWrapper runs as `.dunst-wrapped` (and comm is capped
+      # at 15 characters), which `pgrep -x dunst` can never match. The
+      # wrapper keeps argv[0], so the full path is still in cmdline.
+      pgrep -f "^$1" >/dev/null || "$@" &
+    }
+
+    # Hand the session's environment to the systemd user manager before
+    # anything else, so user services -- xdg-desktop-portal above all --
+    # can find the compositor. Without WAYLAND_DISPLAY the portal starts,
+    # fails to connect, and every file chooser in a Flatpak or a GTK
+    # application falls back to the toolkit's own, or to nothing.
+    ${pkgs.systemd}/bin/systemctl --user import-environment \
+      WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP
+    ${pkgs.systemd}/bin/systemctl --user start dwl-session.target || true
+
+    start_daemon ${pkgs.lxsession}/bin/lxpolkit
+    start_daemon ${config.i18n.inputMethod.package}/bin/fcitx5 -d
+    start_daemon ${packages.utils}/bin/dmenu-clipd
+    start_daemon ${pkgs.dunst}/bin/dunst
+    ${lib.optionalString (cfg.wallpaper != null) ''
+      # Wallpaper. swaybg replaces feh, and it is a daemon rather than a
+      # one-shot: there is no root window on Wayland, so the image is a
+      # layer-shell surface on the background layer and something has to
+      # stay alive to hold it. feh painted once and exited.
+      start_daemon ${pkgs.swaybg}/bin/swaybg -m fill -i ${cfg.wallpaper}
+    ''}
+
+    # Idle lock after 10 minutes. swayidle and swaylock both go through
+    # ext-session-lock-v1, which dwl 0.9 implements -- so the screen is
+    # locked by the COMPOSITOR, and a swaylock that crashes leaves the
+    # session locked instead of falling open, which was never true of
+    # i3lock on X11.
+    start_daemon ${pkgs.swayidle}/bin/swayidle -w \
+      timeout 600 '${pkgs.swaylock}/bin/swaylock -f'
+
+    # Battery monitor: 30 second tick, as on the X11 branch.
+    (
+      while :; do
+        ${packages.utils}/bin/battery-notify
+        sleep 30
+      done
+    ) &
+
+    # Machine-specific setup: the monitor MODE and refresh rate, pointer
+    # warp, a different wallpaper. Nothing creates this file; it is yours
+    # to write.
+    #
+    # It runs HERE, not in the launcher, and that is a real difference from
+    # the X11 branch: the hook drives wlr-randr, which is a Wayland client
+    # and needs the compositor that dwl/config.h cannot configure. config.h
+    # declares the monitor order and position; it has no field for a mode
+    # or for adaptive-sync.
+    if [ -f "$HOME/.config/suckless/autostart.sh" ]; then
+      . "$HOME/.config/suckless/autostart.sh"
+    fi
+  '';
+
+  # dwl session launcher: the ONE entry point. Ly runs it through the
+  # .desktop below, and a bare TTY can run `dwl-session' by hand, so the
+  # two paths cannot drift apart.
   #
   # Design notes:
   #   * no manual pipewire/pulse/wireplumber: systemd user services do it
-  #   * monitor layout lives in ~/.config/suckless/autostart.sh
-  dwm = pkgs.writeShellScriptBin "dwm" ''
+  #   * everything that needs a compositor is in dwl-autostart, above
+  #   * the status line is slstatus, unchanged from the X11 branch: `-s'
+  #     makes it print to stdout instead of calling XStoreName on the root
+  #     window (slstatus.c:95,114), and dwl's bar patch reads its status
+  #     text from dwl's stdin. So the vendored tool, its config.h and its
+  #     locale patch all survive the move verbatim.
+  dwl-session = pkgs.writeShellScriptBin "dwl-session" ''
     # Interface language for THIS session, written by dmenu-locale. Read
-    # first, so everything below inherits it: the daemons started here, dwm,
-    # and every program dwm ever spawns. A running session keeps the
-    # environment it started with, which is why dmenu-locale asks for a
-    # logout rather than pretending to apply the change live.
+    # first, so everything below inherits it: dwl, the daemons it starts
+    # through -s, and every program dwl ever spawns. A running session
+    # keeps the environment it started with, which is why dmenu-locale asks
+    # for a logout rather than pretending to apply the change live.
     #
     # Plain `KEY=value' lines, the shape of /etc/locale.conf, and NOT
     # exported by the file itself -- the export belongs here, where the
@@ -62,79 +145,54 @@ let
       export LANG LANGUAGE LC_TIME
     fi
 
-    ${lib.optionalString (cfg.wallpaper != null) ''
-      # Wallpaper. Painted before the autostart hook runs, so a hook that sets
-      # its own overrides this rather than fighting it.
-      ${pkgs.feh}/bin/feh --no-fehbg --bg-fill ${cfg.wallpaper} || true
-    ''}
+    # Wayland session identity. Set here and not in the shell profile: a
+    # TTY login is not a Wayland session and must not claim to be one.
+    export XDG_SESSION_TYPE=wayland
+    export XDG_CURRENT_DESKTOP=dwl
+    export XDG_SESSION_DESKTOP=dwl
 
-    # Machine-specific setup (monitor layout, pointer warp, a different
-    # wallpaper). Nothing creates this file; it is yours to write.
-    if [ -f "$HOME/.config/suckless/autostart.sh" ]; then
-      . "$HOME/.config/suckless/autostart.sh"
-    fi
+    # Toolkit backends. Without these, GTK and Qt applications pick X11 and
+    # arrive through XWayland -- which works, but is blurry on a scaled
+    # output and invisible to the Wayland clipboard.
+    export GDK_BACKEND=wayland,x11
+    # Quoted: the semicolon is part of Qt's fallback list, not a shell
+    # separator. Unquoted, the shell runs `xcb' as a command and Qt keeps
+    # the X11 plugin.
+    export QT_QPA_PLATFORM="wayland;xcb"
+    export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+    export MOZ_ENABLE_WAYLAND=1
+    export SDL_VIDEODRIVER=wayland
+    export _JAVA_AWT_WM_NONREPARENTING=1
 
-    start_daemon() {
-      command -v "$1" >/dev/null || return 0
-      # Match the full store path rather than the process name. A package
-      # built with makeWrapper runs as `.dunst-wrapped` (and comm is capped
-      # at 15 characters, so flameshot is `.flameshot-wrap`), which
-      # `pgrep -x dunst` can never match -- four of the six daemons below
-      # are wrapped, and the guard silently did nothing for all of them.
-      # The wrapper keeps argv[0], so the full path is still in cmdline.
-      pgrep -f "^$1" >/dev/null || "$@" &
-    }
+    # Input method.
+    #
+    # ONLY XMODIFIERS, and that is deliberate. The X11 branch exported
+    # GTK_IM_MODULE=fcitx and QT_IM_MODULE=fcitx as well, and carrying
+    # them over looks harmless but is not: dwl 0.9 implements
+    # text-input-v3 and runs an input-method relay (dwl.c:964), GTK and Qt
+    # speak that protocol natively on a Wayland backend, and setting the
+    # module variables puts a SECOND im module in front of it. fcitx5
+    # detects exactly this and says so -- the first thing the test VM
+    # displayed was its notification, in Japanese, advising that
+    # GTK_IM_MODULE be unset in favour of the Wayland frontend.
+    #
+    # XMODIFIERS stays because XWayland clients have no text-input-v3 to
+    # reach for; it is how fcitx5 gets to them, and it is inert everywhere
+    # else.
+    #
+    # On dwl 0.8 there was no such protocol at all and Japanese input would
+    # have worked in XWayland alone -- which is why this branch is on 0.9.
+    export XMODIFIERS=@im=fcitx
 
-    # Session daemons (idempotent across dwm restarts / re-logins).
-    ${pkgs.procps}/bin/pkill -x slstatus 2>/dev/null || true
-    start_daemon ${pkgs.lxsession}/bin/lxpolkit
-    start_daemon ${config.i18n.inputMethod.package}/bin/fcitx5 -d
-    start_daemon ${packages.utils}/bin/dmenu-clipd
-    start_daemon ${pkgs.dunst}/bin/dunst
-    start_daemon ${pkgs.flameshot}/bin/flameshot
-
-    # No compositor, on purpose. A compositor paints the whole root through
-    # one vsynced swap, and the X server ties that swap to a single CRTC --
-    # on a two-monitor desktop with different refresh rates, the slower
-    # one. Measured on the reference machine: a root-sized drawable
-    # synced at 60 with picom's overlay, so a 180 Hz monitor beside a
-    # 60 Hz panel showed 60 fps. Without one, every window presents to
-    # its own CRTC at its own rate.
-
-    # Battery monitor: 30 second tick.
-    (
-      while :; do
-        ${packages.utils}/bin/battery-notify
-        sleep 30
-      done
-    ) &
-
-    # Status bar supervisor: relaunch slstatus if it ever dies.
-    (
-      while :; do
-        ${packages.slstatus}/bin/slstatus
-        sleep 1
-      done
-    ) &
-
-    exec ${packages.dwm}/bin/dwm
+    # The bar's status text arrives on dwl's STDIN (the `bar' patch), one
+    # line per update, last line wins. The loop is the supervisor the X11
+    # session had: if slstatus dies it is restarted and keeps feeding the
+    # same pipe. When dwl exits it closes the read end, the loop takes
+    # SIGPIPE, and the session ends -- so the session's lifetime is the
+    # compositor's, not slstatus's.
+    exec ${pkgs.bash}/bin/bash -c \
+      'while :; do ${packages.slstatus}/bin/slstatus -s; sleep 1; done | exec ${packages.dwl}/bin/dwl -s ${dwl-autostart}'
   '';
-
-  # True when a display manager is enabled. Used to decide whether X should
-  # start at boot. Ly is on by default (see below), so this is normally
-  # true; turn Ly off and the module falls back to startx from a TTY.
-  #
-  # lightdm is deliberately absent from the list. The reason recorded here
-  # used to be that recent nixpkgs enables it as a fallback whenever X11 is
-  # on -- on 26.05 that is no longer true (it evaluates to false with and
-  # without Ly), but an implicit fallback still cannot signal intent, so
-  # leaving it out costs nothing. Greeters outside this list need
-  # `services.xserver.autorun = true;`.
-  displayManagerEnabled =
-    (config.services.displayManager.ly or { enable = false; }).enable
-    || (config.services.displayManager.sddm or { enable = false; }).enable
-    || (config.services.displayManager.cosmic-greeter or { enable = false; }).enable
-    || (config.services.greetd or { enable = false; }).enable;
 
   # Backlight permissions for the `video` group (and kbd backlight for
   # `input`). sysfs attributes have no /dev node, hence RUN+= chgrp/chmod
@@ -146,7 +204,7 @@ let
     ACTION=="add", SUBSYSTEM=="leds", KERNEL=="*::kbd_backlight", RUN+="${pkgs.coreutils}/bin/chmod g+w /sys/class/leds/%k/brightness"
   '';
 
-  # Adapter between st and exo's fallback calling convention.
+  # Adapter between foot and exo's fallback calling convention.
   #
   # exo 4.20 delegates "run this in the preferred terminal" to
   # `xfce4-mime-helper', which ships in xfce4-settings -- a 1.5 GiB
@@ -157,37 +215,23 @@ let
   #
   #     <that binary> "<the whole command line, as ONE argv entry>"
   #
-  # with no -e and no shell. st reads that single string as argv[0] and
+  # with no -e and no shell. The terminal reads that single string as
+  # argv[0] and
   # dies with "child exited with status 1", which is what Thunar's error
   # dialog was reporting: *nothing* could be run in a terminal from the
   # file manager -- a compiled binary, a script, a Terminal=true desktop
   # entry, any of them. The real helper framework would have used the
   # `X-XFCE-CommandsWithParameter=%B -e %s' line of an X-XFCE-Helper
   # file; this does the same job in three lines.
-  stExoHelper = pkgs.writeShellScriptBin "st-exo-helper" ''
+  footExoHelper = pkgs.writeShellScriptBin "foot-exo-helper" ''
     # No argument: plain terminal (Thunar's "Open Terminal Here", which
     # passes the directory through exo's --working-directory instead).
-    [ "$#" -eq 0 ] && exec ${packages.st}/bin/st
-    exec ${packages.st}/bin/st -e ${pkgs.bash}/bin/sh -c "$*"
+    [ "$#" -eq 0 ] && exec ${pkgs.foot}/bin/foot
+    exec ${pkgs.foot}/bin/foot ${pkgs.bash}/bin/sh -c "$*"
   '';
 
-  # st is not shipped with a .desktop file upstream; gio needs one to list
-  # st among the applications that can open a file.
-  stDesktopEntry = pkgs.writeTextFile {
-    name = "st-desktop-entry";
-    destination = "/share/applications/st.desktop";
-    text = ''
-      [Desktop Entry]
-      Type=Application
-      Name=st
-      GenericName=Terminal
-      Comment=Simple terminal (suckless)
-      Exec=st
-      Icon=utilities-terminal
-      Categories=System;TerminalEmulator;
-      StartupWMClass=st-256color
-    '';
-  };
+  # foot ships its own foot.desktop, so there is no stDesktopEntry
+  # counterpart here -- st needed one only because upstream has none.
 
   # Doom Emacs: $DOOMDIR is read-only configuration, and Doom honours the
   # environment variable, so it can point straight into the store -- no seed
@@ -207,7 +251,7 @@ in
 
 {
   options.programs.suckless-environment = {
-    enable = lib.mkEnableOption "the suckless-environment desktop (dwm + st + dmenu + slstatus + utils)";
+    enable = lib.mkEnableOption "the suckless-environment desktop (dwl + foot + wmenu + slstatus + utils)";
 
     extraPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;
@@ -221,14 +265,18 @@ in
 
     wallpaper = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
-      default = ../wallpapers/sushi_original.png;
+      default = ../wallpapers/spider_wallpaper_full_hd_1920x1080.jpg;
       description = ''
-        Image painted onto the root window by feh when the session starts.
+        Image swaybg holds on the background layer for the session.
 
-        This used to be left to ~/.config/suckless/autostart.sh, which nothing
-        in this repository ever created -- so every fresh install, the test VM
-        included, came up on a bare X root window. Set to null to paint
-        nothing and handle it from the autostart hook yourself.
+        Not "painted onto the root window": Wayland has no root window, so
+        the wallpaper is a layer-shell surface and swaybg has to stay
+        running to hold it. feh painted once and exited; swaybg cannot.
+
+        The default is the image the desktop's palette was sampled from --
+        dwl/config.h, foot.ini and Ly all take their colours from it, so
+        replacing it here leaves the rest of the theme behind. Set to null
+        to show nothing and handle it from the autostart hook yourself.
       '';
       example = lib.literalExpression "./my-wallpaper.png";
     };
@@ -238,26 +286,39 @@ in
     environment.systemPackages =
       with pkgs;
       [
-        dwm # session launcher (starts daemons, execs real dwm)
+        dwl-session # session launcher (sets the env, execs dwl -s)
 
-        packages.utils
-        packages.slstatus
-        packages.st
-        packages.dmenu
+        packages.utils # includes the dmenu->wmenu shim, installed as `dmenu'
+        packages.slstatus # fed into dwl's bar with -s; no X11 at runtime
+        packages.dwl
+        foot # terminal, in place of st
+        wmenu # the menu the dmenu shim execs
 
         # session daemons & helpers referenced above or by keybinds
         dunst # notifications (battery/brightness alerts)
         lxsession # provides lxpolkit, the polkit authentication agent
-        flameshot # Print-key screenshots
-        feh # paints the wallpaper; also available to the autostart hook
+        # Screenshot: Print is bound to `grim -g "$(slurp)"' in
+        # dwl/config.h. flameshot is an X11/Qt application and is gone.
+        grim
+        slurp
+        swaybg # wallpaper (a layer-shell surface, held by the daemon)
+        swayidle # idle timer
+        swaylock # the lock screen dmenu-session spawns
+        wlr-randr # monitor modes, from the autostart hook
+        # wlrctl: the pointer warp the autostart hook used xdotool for. It
+        # drives the virtual-pointer protocol, which dwl implements
+        # (dwl.c:2997), but only with RELATIVE motion -- there is no
+        # absolute form, so the hook over-moves and lets the compositor
+        # clamp. See hosts/nixos-btw/autostart.sh.
+        wlrctl
         brightnessctl # brightness engine used by brightness-notify
-        xdotool # pointer warp (autostart hook)
-        xclip
-        xsel
+        # wl-clipboard: `wl-copy' is what dmenu-clip restores through, and
+        # `wl-paste --watch' IS dmenu-clipd's watcher -- the daemon execs
+        # it. Not optional on this branch.
+        wl-clipboard
         pulseaudio # provides pactl for the volume media keys
         pamixer # slstatus' volume segment shells out to it (slstatus/config.h)
         libnotify # notify-send -- battery-notify and brightness-notify call it
-        betterlockscreen # lock screen used by dmenu-session
 
         # applications bound in dwm/config.h
         brave
@@ -287,7 +348,9 @@ in
         # nmtui also ships with networkmanager, and covers wired and VPN.
         pulsemixer # TUI: audio devices, volume, default sink
         bluetuith # TUI: bluetooth pairing
-        arandr # GUI: monitor layout, writes an xrandr line for autostart.sh
+        # No arandr: it writes xrandr lines, and there is no X server to
+        # run them against. `wlr-randr' above is the equivalent, and the
+        # line it prints goes in autostart.sh exactly as xrandr's did.
         lxappearance # GUI: GTK theme, icons, cursor, UI font
         arc-theme # Arc-Dark, the theme the reference machine uses
         papirus-icon-theme
@@ -316,103 +379,123 @@ in
         autoconf
         automake
 
-        # desktop entry so gio can offer st as an application
-        stDesktopEntry
-        # ...and the shim exo's helpers.rc points at (see below)
-        stExoHelper
+        # the shim exo's helpers.rc points at (see below)
+        footExoHelper
       ]
       ++ lib.optionals (cfg.extraPackages != [ ]) cfg.extraPackages;
 
-    services.xserver = {
-      enable = true;
-      # Start X at boot only when a display manager will show a session
-      # picker; otherwise the user logs into a TTY and runs `startx`.
-      autorun = lib.mkDefault displayManagerEnabled;
-
-      # Register dwm as a selectable session for display managers.
-      windowManager.dwm = {
-        enable = true;
-        package = dwm;
-      };
-
-      # Without any display manager, use NixOS's official startx
-      # pseudo-DM: it provides the `startx` command (xorg.xinit) and
-      # generates a sane system-wide xinitrc.
-      displayManager.startx = {
-        enable = lib.mkDefault (!displayManagerEnabled);
-        generateScript = lib.mkDefault true;
-      };
-
-      # Brazilian ABNT2, pinned declaratively at the X server level -- no
-      # /etc/X11/xorg.conf.d snippets needed. `abnt2` is both the model and
-      # the default xkb_symbols section of layout br, so naming the variant
-      # is redundant; it is spelled out because this keyboard is the whole
-      # reason the block exists.
-      xkb = {
-        layout = "br";
-        model = "abnt2";
-        variant = "abnt2";
-      };
-
-      # Key repeat. X's defaults (660 ms before the first repeat, ~40 ms
-      # between them) are slow enough to be felt in a tiling window manager,
-      # where navigation is held keys. These are the reference machine's.
-      autoRepeatDelay = lib.mkDefault 200;
-      autoRepeatInterval = lib.mkDefault 35;
-    };
-    services.displayManager.defaultSession = lib.mkDefault "none+dwm";
-
-    # Ly is this desktop's display manager. dwm is registered as `none+dwm`
-    # just above and set as the default session, so Ly lists it and starts
-    # it: the .desktop it reads execs NixOS's xsession wrapper, which runs
-    # `dwm` from PATH -- the launcher at the top of this file, daemons and
-    # all.
+    # No services.xserver at all. XWayland is compiled INTO dwl (see
+    # nix/packages.nix) and dwl starts it on demand, so X clients still
+    # run -- but nothing here needs an X server, a display manager that
+    # launches one, or an xinitrc. The keyboard map that used to live in
+    # services.xserver.xkb is now dwl/config.h's xkb_rules, and the key
+    # repeat rates are repeat_delay/repeat_rate in the same file: the
+    # compositor owns input on Wayland, and a second declaration here
+    # could only disagree with it.
     #
-    # mkDefault, so a host that sets this to false gets the other flow
-    # instead: displayManagerEnabled goes false, xserver.autorun follows it
-    # down and the startx pseudo-DM comes back on. hosts/vm.nix does exactly
-    # that.
+    # Register the session instead. A display manager offers whatever it
+    # finds in share/wayland-sessions, and this is the entry it reads:
+    # Exec is the launcher at the top of this file, daemons and all.
+    services.displayManager.sessionPackages = [
+      # The whole application is parenthesised, and it has to be: inside a
+      # list, `(f).overrideAttrs (x)' is TWO elements and not one call, so
+      # without the outer parens the option gets handed a function and the
+      # error names a type mismatch rather than a syntax problem.
+      (
+        (pkgs.writeTextFile {
+          name = "dwl-session-desktop";
+          destination = "/share/wayland-sessions/dwl.desktop";
+          text = ''
+            [Desktop Entry]
+            Name=dwl
+            Comment=dwm for Wayland
+            Exec=${dwl-session}/bin/dwl-session
+            Type=Application
+          '';
+          # providedSessions is what makes `defaultSession = "dwl"' legal:
+          # NixOS asserts the named session is provided by some package in
+          # this list, and the assertion fires at BUILD time, not at login.
+        }).overrideAttrs
+          (_: {
+            passthru.providedSessions = [ "dwl" ];
+          })
+      )
+    ];
+    services.displayManager.defaultSession = lib.mkDefault "dwl";
+
+    # The portal. On X11 nothing needed one; on Wayland a screenshot, a
+    # screen share or a GTK file chooser inside a Flatpak all go through
+    # xdg-desktop-portal, and it picks its backend from XDG_CURRENT_DESKTOP
+    # -- which dwl-session sets to "dwl" and imports into the systemd user
+    # manager. wlr is the backend that knows the wlroots protocols dwl
+    # implements (screencopy, ext-image-copy-capture); gtk is the fallback
+    # that provides the file chooser, which wlr has no opinion about.
+    xdg.portal = {
+      enable = true;
+      wlr.enable = true;
+      extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+      config.dwl.default = lib.mkDefault [
+        "wlr"
+        "gtk"
+      ];
+    };
+
+    # The systemd user target dwl-autostart starts once the compositor is
+    # up. Nothing in this module requires it, but it is the conventional
+    # anchor a user service binds to with `PartOf=dwl-session.target', and
+    # declaring it here means a host can add one without also having to
+    # invent the target.
+    systemd.user.targets.dwl-session = {
+      description = "dwl compositor session";
+      documentation = [ "man:systemd.special(7)" ];
+      bindsTo = [ "graphical-session.target" ];
+      wants = [ "graphical-session-pre.target" ];
+      after = [ "graphical-session-pre.target" ];
+    };
+
+    # Ly is this desktop's display manager. The dwl.desktop registered
+    # above is set as the default session, so Ly lists it and starts it:
+    # the entry's Exec is dwl-session, the launcher at the top of this
+    # file, daemons and all.
+    #
+    # mkDefault, so a host that sets this to false gets the other flow: a
+    # TTY login and `dwl-session' by hand. There is nothing left for the
+    # module to wire up in that case -- no X server to start, no xinitrc to
+    # generate -- which is why the displayManagerEnabled helper the X11
+    # branch needed is gone. hosts/vm.nix takes that path.
     services.displayManager.ly.enable = lib.mkDefault true;
     services.displayManager.ly.settings = {
-      # Tokyo Night, the palette everything else here uses. Ly takes
-      # 0xAARRGGBB where the top byte is an ATTRIBUTE rather than alpha:
-      # 0x01 is bold, which is why the upstream default error colour is
-      # 0x01FF0000 and the rest are 0x00.
-      bg = "0x001a1b26";
-      fg = "0x00a9b1d6";
-      border_fg = "0x00414868";
-      error_fg = "0x01f7768e";
+      # The symbiote palette, same values as dwl/config.h and foot.ini.
+      # Ly takes 0xAARRGGBB where the top byte is an ATTRIBUTE rather than
+      # alpha: 0x01 is bold, which is why the upstream default error
+      # colour is 0x01FF0000 and the rest are 0x00.
+      bg = "0x00151515"; # the wallpaper's field
+      fg = "0x00949494"; # the spider's abdomen
+      border_fg = "0x003d3d3d"; # its inked edges
+      error_fg = "0x01c67777"; # the one non-grey, bold
 
       # ASCII on purpose. slstatus prints 年月日 and it is tempting to match
       # it, but Ly draws on the Linux console, whose font has no CJK -- the
-      # greeter would show tofu before X ever starts.
+      # greeter would show tofu before the compositor ever starts.
       clock = "%Y-%m-%d %H:%M";
     };
 
-    # The lock screen's PAM stack. dmenu-session locks the session with
-    # betterlockscreen, which execs i3lock-color's `i3lock`, and that binary
-    # authenticates against the PAM service named "i3lock" -- the name is
-    # baked into the binary. nixpkgs declares that service but gates it on
-    # this option (security/pam.nix: `i3lock.enable = mkDefault
-    # config.programs.i3lock.enable`), so with the option off there is no
-    # /etc/pam.d/i3lock and PAM falls through to /etc/pam.d/other, which is
-    # pam_warn + pam_deny. The screen locked and the password was never even
-    # read: `pamtester login void authenticate` prompts for a password,
-    # `pamtester i3lock void authenticate` denies without prompting at all.
-    # That is how this was found, and it is the whole bug.
+    # The lock screen's PAM stack. dmenu-session locks with swaylock, and
+    # swaylock authenticates against the PAM service named "swaylock" --
+    # the name is baked into the binary, exactly as "i3lock" was on the X11
+    # branch. NixOS declares that service but gates it on this option, so
+    # with the option off there is no /etc/pam.d/swaylock and PAM falls
+    # through to /etc/pam.d/other, which is pam_warn + pam_deny: the screen
+    # locks and the password is never even read.
+    #
+    # That is the same trap the X11 branch hit with i3lock, found there
+    # with `pamtester i3lock void authenticate' denying without prompting
+    # at all. The shape of the bug does not change with the display server,
+    # so neither does the fix.
     #
     # Not mkDefault: a host that turns this off has a lock screen that
     # cannot be dismissed.
-    #
-    # package is i3lock-color because that is the i3lock betterlockscreen
-    # actually runs -- it bakes the path into its wrapper's PATH -- and it
-    # is already in the closure through betterlockscreen, so naming it here
-    # costs nothing and keeps a hand-run `i3lock` the same build as the one
-    # the lock screen uses.
-    programs.i3lock = {
-      enable = true;
-      package = pkgs.i3lock-color;
-    };
+    security.pam.services.swaylock = { };
 
     # The virtual terminals. services.xserver.xkb above only reaches X, so
     # the TTYs stayed on the US map -- and with startx as the default login
@@ -454,17 +537,35 @@ in
       DOOMDIR = "${doomDir}";
     };
 
-    # Japanese input: fcitx5 + mozc. The option exports GTK_IM_MODULE /
-    # QT_IM_MODULE / XMODIFIERS for every session, so no .xprofile is
-    # needed.
+    # Japanese input: fcitx5 + mozc.
     i18n.inputMethod = {
       # `type` alone is inert: without `enable` the module installs no
-      # fcitx5, no mozc, and exports none of GTK_IM_MODULE / QT_IM_MODULE /
-      # XMODIFIERS -- so nothing could ever type Japanese. (The option pair
-      # replaced the old `i18n.inputMethod.enabled = "fcitx5"` string.)
+      # fcitx5, no mozc, and exports none of the input-method variables --
+      # so nothing could ever type Japanese. (The option pair replaced the
+      # old `i18n.inputMethod.enabled = "fcitx5"` string.)
       enable = true;
       type = "fcitx5";
       fcitx5.addons = with pkgs; [ fcitx5-mozc ];
+
+      # The Wayland frontend, and the reason this line exists:
+      #
+      # nixpkgs' fcitx5 module otherwise exports GTK_IM_MODULE=fcitx and
+      # QT_IM_MODULE=fcitx into environment.sessionVariables for every
+      # session. On X11 that was the only way in. Under dwl it puts a
+      # second input-method path in front of text-input-v3, which the
+      # compositor already implements (dwl.c:964) and which GTK and Qt
+      # speak natively on a Wayland backend.
+      #
+      # Not a theoretical conflict: the very first thing the test VM put on
+      # screen was fcitx5's own notification, in Japanese, reporting that
+      # GTK_IM_MODULE was set while the Wayland frontend was running and
+      # advising that it be unset. Unsetting it in the session launcher
+      # does not help, because /etc/profile has already exported it by the
+      # time the launcher runs -- the fix has to be here, at the source.
+      #
+      # With this true the module sets XMODIFIERS only, which is what
+      # XWayland clients need and what the launcher relies on.
+      fcitx5.waylandFrontend = true;
     };
     # Seed configuration (rest on br keyboard, mozc on demand). Deployed
     # system-wide; fcitx5 copies/rewrites these into ~/.config on change.
@@ -474,8 +575,13 @@ in
     # Notification daemon settings (urgency levels, geometry, theme).
     environment.etc."xdg/dunst/dunstrc".source = ../dunst/dunstrc;
 
+    # foot reads $XDG_CONFIG_HOME/foot/foot.ini first and then every
+    # XDG_CONFIG_DIRS entry, so this is a default a user file can override
+    # rather than something imposed -- the same arrangement as dunstrc.
+    environment.etc."xdg/foot/foot.ini".source = ../foot/foot.ini;
+
     # tmux, with the reference machine's configuration: Tokyo Night Moon,
-    # C-Space as the prefix, vi copy-mode piping through xclip, Alt+hjkl and
+    # C-Space as the prefix, vi copy-mode piping through wl-copy, Alt+hjkl and
     # Alt+1..9 for panes and windows. programs.tmux writes /etc/tmux.conf,
     # which tmux reads before anything in $HOME.
     #
@@ -670,7 +776,7 @@ in
     # a real file there overrides it; tmpfiles never touches a path that
     # already exists.
     environment.etc."xdg/xfce4/helpers.rc".text = ''
-      TerminalEmulator=st-exo-helper
+      TerminalEmulator=foot-exo-helper
       WebBrowser=brave
     '';
 

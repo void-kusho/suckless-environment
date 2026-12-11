@@ -7,8 +7,11 @@ include config.mk
 COMMON_OBJ = common/util.o
 DMENU_OBJ  = common/dmenu.o
 
-# X11 libraries (only needed by dmenu-clipd)
-X11_LIBS = -lX11 -lXfixes
+# Shell utilities installed alongside the binaries. dmenu is the wmenu
+# shim: common/dmenu.c execs the literal name "dmenu", so one must exist on
+# PATH, and on this branch the X11 dmenu package is not installed.
+SCRIPTS = dmenu-shim/dmenu dmenu-shim/dmenu_path_desktop \
+          dmenu-shim/dmenu_run_desktop
 
 # Utility binaries - populated as phases add utilities
 BINS = battery-notify/battery-notify brightness-notify/brightness-notify \
@@ -64,9 +67,11 @@ dmenu-clip/dmenu-clip: dmenu-clip/dmenu-clip.o $(COMMON_OBJ) $(DMENU_OBJ)
 dmenu-clip/dmenu-clip.o: dmenu-clip/dmenu-clip.c dmenu-clip/config.h common/util.h common/dmenu.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-# dmenu-clipd -- clipboard daemon (needs X11 libraries)
+# dmenu-clipd -- clipboard daemon. No X11 libraries any more: it watches
+# the selection by exec'ing `wl-paste --watch', which re-runs this same
+# binary with the "store" argument on every clipboard change.
 dmenu-clipd/dmenu-clipd: dmenu-clipd/dmenu-clipd.o $(COMMON_OBJ)
-	$(CC) -o $@ $(LDFLAGS) $^ $(X11_LIBS)
+	$(CC) -o $@ $(LDFLAGS) $^
 
 dmenu-clipd/dmenu-clipd.o: dmenu-clipd/dmenu-clipd.c dmenu-clipd/config.h common/util.h
 	$(CC) -o $@ -c $(CFLAGS) $<
@@ -96,13 +101,13 @@ clean:
 
 install: all
 	mkdir -p "$(DESTDIR)$(PREFIX)/bin"
-	@for bin in $(BINS); do \
+	@for bin in $(BINS) $(SCRIPTS); do \
 		cp -f "$$bin" "$(DESTDIR)$(PREFIX)/bin/$$(basename $$bin)"; \
 		chmod 755 "$(DESTDIR)$(PREFIX)/bin/$$(basename $$bin)"; \
 	done
 
 uninstall:
-	@for bin in $(BINS); do \
+	@for bin in $(BINS) $(SCRIPTS); do \
 		rm -f "$(DESTDIR)$(PREFIX)/bin/$$(basename $$bin)"; \
 	done
 

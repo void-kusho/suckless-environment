@@ -5,19 +5,53 @@
 # home by the `suckless-autostart' activation script in ./default.nix, so
 # edit THIS copy and rebuild — the one in ~/.config is overwritten.
 #
-# Sourced by the dwm launcher after the wallpaper is painted, before the
-# window manager starts. Anything here is this machine's state, which is why
-# it belongs to the host and never to nix/module.nix.
+# Sourced by dwl-autostart, which dwl runs through its -s flag once the
+# compositor is up and WAYLAND_DISPLAY is set. That is later than on the
+# X11 branch, where this ran before the window manager started: wlr-randr
+# is a Wayland client and there is nothing for it to talk to until dwl
+# exists. Anything here is this machine's state, which is why it belongs to
+# the host and never to nix/module.nix.
 
 # --- Monitors (reference layout) ---
 #   eDP-1 1920x1080@60  at 0,0     (internal)
-#   DP-1  1920x1080@180 at 1920,0  (external, PRIMARY)
+#   DP-1  1920x1080@180 at 1920,0  (external, with adaptive sync)
 #
-# The guard keeps the internal monitor layout intact on laptop-only
-# sessions, when no DP-1 cable is attached.
-if xrandr --query | grep -q '^DP-1 connected'; then
-  xrandr --output eDP-1 --mode 1920x1080 --rate 60 --pos 0x0 \
-         --output DP-1 --primary --mode 1920x1080 --rate 180 --pos 1920x0
-  # Pointer to the center of the primary (right) monitor.
-  xdotool mousemove 2880 540
+# dwl/config.h declares the POSITION of each output (its monrules carry
+# x/y) and, through patches/dwl-adaptive-sync-*.diff, whether the output
+# runs at a variable refresh rate. What config.h has no field for is the
+# MODE: createmon() always takes wlr_output_preferred_mode(). So the modes
+# are set here, which is the same division of labour the X11 branch had
+# between config.h and xrandr.
+#
+# Adaptive sync is deliberately NOT set here: wlr-randr 0.5.0 has no flag
+# for it at all. Passing --adaptive-sync makes wlr-randr exit on an
+# unrecognised option, and because this file is sourced the whole hook dies
+# with it — the monitors would be left at their preferred modes and the
+# pointer would never move. That is why it lives in config.h.
+#
+# The guard keeps the internal panel intact on laptop-only sessions, when
+# no DP-1 cable is attached.
+if wlr-randr | grep -q '^DP-1 '; then
+  wlr-randr --output eDP-1 --mode 1920x1080@60Hz --pos 0,0 \
+            --output DP-1 --mode 1920x1080@180Hz --pos 1920,0
+
+  # Pointer onto the right-hand monitor, so dwl selects it at startup:
+  # run() picks selmon with xytomon(cursor->x, cursor->y) (dwl.c:2639).
+  #
+  # This is a deliberate over-move and not a coordinate. xdotool could warp
+  # to an absolute 2880x540; wlrctl drives the virtual-pointer protocol,
+  # which dwl implements (dwl.c:2997), and `pointer move' there is
+  # RELATIVE displacement only — there is no absolute form in wlrctl 0.2.2.
+  # Asking for 5000 pixels of rightward motion from any starting point
+  # lands against the right edge of the layout, because the compositor
+  # clamps the cursor to it, and that edge is DP-1. The exact number does
+  # not matter as long as it exceeds the layout's width.
+  wlrctl pointer move 5000 0
 fi
+
+# Adaptive sync, honestly: config.h asks for it on DP-1, and wlroots grants
+# it only while that output alone is presenting. With both monitors lit,
+# DP-1 runs a fixed 180 Hz — the same single-CRTC limitation the X11 branch
+# recorded for `vrr on'. The declaration is still correct; it simply does
+# nothing until eDP-1 is off, which ./default.nix's `monitor' script is
+# for.

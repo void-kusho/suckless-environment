@@ -1,0 +1,40 @@
+#!/bin/sh
+
+# List the .desktop entry names found in every XDG_DATA_DIRS component.
+#
+# This is the X11 branch's dmenu/dmenu_path_desktop with one change: it no
+# longer shells out to `stest'. stest ships with the dmenu package, and the
+# dmenu package is not installed on this branch -- its only binary we still
+# want is the menu itself, and that is wmenu behind utils/dmenu-shim/dmenu.
+# `stest -fl DIR...' lists the contents of each directory argument and keeps
+# the regular files, skipping dotfiles; the glob below does the same thing,
+# and does it more narrowly, since it matches only *.desktop.
+#
+# The two bugs the X11 version documents are still fixed here, and both are
+# invisible on a distribution whose XDG_DATA_DIRS ends in /usr/share --
+# which is why this always worked on Arch/Artix:
+#
+#   * the expansion must be UNQUOTED, so that IFS=: splits it. Quoted, the
+#     loop ran once with the whole colon-joined string as $dir and appended
+#     /applications to the END of it, so only the LAST component was ever
+#     scanned. On NixOS that is /run/current-system/sw/share, and nothing
+#     installed into the per-user profile -- everything home-manager
+#     deploys -- could appear.
+#   * nothing is cached. The X11 version invalidated its cache by testing
+#     whether any $PATH directory was newer than it; every PATH entry here
+#     resolves into the store, stamped 1970-01-01, so nothing was ever newer
+#     and the cache never expired. A full scan is a few milliseconds.
+
+IFS=:
+for dir in ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+	[ -d "$dir/applications" ] || continue
+	# Reset IFS inside the loop: the glob below must not be split on ':'.
+	(
+		IFS=' '
+		for entry in "$dir"/applications/*.desktop; do
+			[ -f "$entry" ] || continue
+			entry=${entry##*/}
+			printf '%s\n' "${entry%.desktop}"
+		done
+	)
+done | sort -u

@@ -27,6 +27,12 @@
   # stdenv's default checkTarget is `check', which no vendored Makefile has.
   doCheck ? false,
   checkTarget ? "test",
+  # dwl needs this: its XWAYLAND/XLIBS flags carry quotes and a space
+  # (XLIBS="xcb xcb-icccm"), and without structured attributes the old
+  # environment-variable encoding splits them on whitespace, so `xcb-icccm'
+  # arrives as a separate make goal and the build dies looking for a target
+  # by that name.
+  structuredAttrs ? false,
 }:
 
 stdenv.mkDerivation {
@@ -63,6 +69,8 @@ stdenv.mkDerivation {
   ++ extraMakeFlags;
 
   enableParallelBuilding = true;
+
+  __structuredAttrs = structuredAttrs;
 
   inherit doCheck checkTarget;
   inherit preInstall postInstall;

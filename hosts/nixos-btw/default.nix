@@ -198,49 +198,54 @@
   boot.tmp.cleanOnBoot = true;
 
   # ------------------------------------------------------------------
-  # Variable refresh on DP-1 -- two halves.
+  # Variable refresh on DP-1.
   #
   # The external monitor is an AOC 27G4: Adaptive-Sync 48-180 Hz in its
-  # EDID, `vrr_capable: 1' on the connector. modesetting ships with
-  # VariableRefresh off and logs `(==) VariableRefresh: disabled' until
-  # this option is set; with it, the driver flips the CRTC into VRR for
-  # a fullscreen window that carries _VARIABLE_REFRESH (Mesa sets it on
-  # every GL/Vulkan window by default). There is no compositor, so no
-  # window is ever redirected and nothing stands between it and the flip.
+  # EDID, `vrr_capable: 1' on the connector.
   #
-  # That arms it. It cannot make it fire, and this is the half that was
-  # missing: Xorg's Present page-flips a window only when it covers the
-  # WHOLE root -- with eDP-1 lit, the root is 3840x1080 and a window that
-  # fills DP-1 is blitted, not flipped, so VRR_ENABLED stays 0 whatever
-  # the driver was told. Measured on this desk with glxgears -fullscreen
-  # and drm_info: 0 with both outputs, 1 the moment eDP-1 is off.
+  # On X11 this took two halves, and both are gone. The first was
+  # services.xserver.deviceSection's `Option "VariableRefresh" "true"',
+  # because modesetting shipped with it off; there is no X server here to
+  # configure. The second was the finding that cost the time: Xorg's
+  # Present page-flips a window only when it covers the WHOLE root, so
+  # with eDP-1 lit the root was 3840x1080, a window filling DP-1 was
+  # blitted rather than flipped, and VRR_ENABLED stayed 0 whatever the
+  # driver had been told. Measured on this desk with glxgears -fullscreen
+  # and drm_info: 0 with both outputs, 1 the moment eDP-1 was off.
   #
-  # So the second half is `vrr' below. Both are properties of the monitor
-  # on this desk -- host facts, like the xrandr layout in ./autostart.sh,
-  # not chipset facts for nix/laptop.nix.
+  # Wayland removes the root window and with it that whole mechanism --
+  # but NOT the conclusion. wlroots drives a variable refresh rate for an
+  # output only while that output alone is presenting, so the single-output
+  # requirement survives the move intact, for a different reason. Which is
+  # why `vrr' below survives too.
+  #
+  # Asking for VRR is now one bit in dwl/config.h's monrules, applied by
+  # dwl/patches/dwl-adaptive-sync-*.diff: upstream dwl has no field for it
+  # and wlr-randr 0.5.0 has no flag for it.
   # ------------------------------------------------------------------
-  services.xserver.deviceSection = ''
-    Option "VariableRefresh" "true"
-  '';
 
-  #   vrr on     eDP-1 off. DP-1 is the whole X screen: a fullscreen client
-  #              page-flips and FreeSync engages. dwm moves whatever was
-  #              on the laptop panel over to DP-1, and it stays there.
+  #   vrr on     eDP-1 off. DP-1 is the only output presenting, so wlroots
+  #              lets the CRTC run at a variable rate. dwl moves whatever
+  #              was on the laptop panel over to DP-1, and it stays there.
   #   vrr off    the two-monitor layout again, from ./autostart.sh -- the
-  #              one place the xrandr line lives.
+  #              one place the wlr-randr line lives.
   #   vrr        which of the two.
   environment.systemPackages = [
     (pkgs.writeShellScriptBin "vrr" ''
       set -eu
-      xrandr=${pkgs.xrandr}/bin/xrandr
+      wlr_randr=${pkgs.wlr-randr}/bin/wlr-randr
       case "''${1-}" in
-        on)  exec "$xrandr" --output eDP-1 --off ;;
+        on)  exec "$wlr_randr" --output eDP-1 --off ;;
         off) exec ${pkgs.runtimeShell} "$HOME/.config/suckless/autostart.sh" ;;
         "")
-          if "$xrandr" --listactivemonitors | ${pkgs.gnugrep}/bin/grep -q eDP-1; then
-            echo "off: eDP-1 is lit, so nothing on DP-1 can page-flip; VRR cannot engage"
+          # wlr-randr lists every output and marks the disabled ones
+          # `Enabled: no'; there is no --listactivemonitors. Read the
+          # eDP-1 stanza and look at its Enabled line.
+          if "$wlr_randr" | ${pkgs.gnugrep}/bin/grep -A20 '^eDP-1 ' \
+             | ${pkgs.gnugrep}/bin/grep -qi 'Enabled: yes'; then
+            echo "off: eDP-1 is lit, so DP-1 is not the only output presenting; VRR cannot engage"
           else
-            echo "on: DP-1 alone; a fullscreen GL/Vulkan client page-flips with VRR"
+            echo "on: DP-1 alone; wlroots can drive it at a variable rate"
           fi ;;
         *) echo "usage: vrr [on|off]" >&2; exit 64 ;;
       esac
@@ -349,7 +354,7 @@
   # works as-is, because the locale is generated either way.
   #
   # And for this user's own session, neither is needed: Super+i
-  # (dmenu-locale) writes ~/.config/suckless/locale, the dwm launcher reads
+  # (dmenu-locale) writes ~/.config/suckless/locale, the dwl launcher reads
   # it at the next login, and it reaches any locale in
   # i18n.supportedLocales without root or a rebuild. The specialisation is
   # for the SYSTEM -- the Ly greeter, the TTYs, the services -- which no
@@ -364,7 +369,7 @@
   # ------------------------------------------------------------------
   # Monitor layout -- declaratively persisted.
   #
-  # The dwm launcher sources ~/.config/suckless/autostart.sh on every login
+  # dwl-autostart sources ~/.config/suckless/autostart.sh on every login
   # (see nix/module.nix). This activation script regenerates that file from
   # ./autostart.sh at every switch, so the layout is part of the
   # configuration and cannot drift from it. Manual edits to

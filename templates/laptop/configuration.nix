@@ -107,7 +107,7 @@
   # as-is, because the locale is generated either way.
   #
   # And for your own session, neither is needed: Super+i (dmenu-locale)
-  # writes ~/.config/suckless/locale, which the dwm launcher reads at the
+  # writes ~/.config/suckless/locale, which the dwl launcher reads at the
   # next login, and it reaches any locale in i18n.supportedLocales without
   # root or a rebuild. This specialisation is for the SYSTEM -- greeter,
   # TTYs, services -- which no session-level switch can move.
@@ -121,7 +121,7 @@
   # --------------------------------------------------------------------
   # Monitor layout, declaratively persisted.
   #
-  # The dwm launcher sources ~/.config/suckless/autostart.sh on every login.
+  # dwl-autostart sources ~/.config/suckless/autostart.sh on every login.
   # Nothing creates that file — it is machine state, which is exactly why
   # the repository refuses to carry it. This activation script installs it
   # from ./autostart.sh on every switch, so the layout is part of the

@@ -7,6 +7,10 @@
 *.orig
 *.rej
 dwm/dwm
+# dwl additionally generates its Wayland protocol headers in place: the
+# Makefile's `clean' removes `dwl *.o *-protocol.h', and so must this.
+dwl/dwl
+dwl/*-protocol.h
 dmenu/dmenu
 dmenu/stest
 st/st

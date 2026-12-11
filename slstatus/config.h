@@ -64,16 +64,34 @@ static const char unknown_str[] = "--";
  * wifi_essid          WiFi ESSID                      interface name (wlan0)
  * wifi_perc           WiFi signal in percent          interface name (wlan0)
  */
-/* Tokyo Night colors for status2d */
-/* bg: #1a1b26 | fg: #a9b1d6 | blue: #7aa2f7 | cyan: #7dcfff | green: #9ece6a | orange: #ff9e64 | red: #f7768e | purple: #bb9af7 | yellow: #e0af68 */
+/* No colour codes on this branch.
+ *
+ * The X11 branch wrote dwm's status2d escapes here -- ^c#RRGGBB^ before
+ * every segment -- and dwm's status2d patch rendered them. dwl's bar patch
+ * has no such feature (`grep -c status2d dwl.c' is 0), so each escape was
+ * drawn LITERALLY, and the bar read
+ *
+ *     ^c#a9b1d6^ --%^c#a9b1d6^--^c#16161e^ | ^c#7dcfff^ ...
+ *
+ * across the top of the screen. Found by screendumping a booted VM.
+ *
+ * Only the escapes are gone; every glyph, separator and space is exactly
+ * as origin/artix has it. Nothing is lost by dropping them -- this desktop
+ * is monochrome by design, so per-segment colour had nothing left to say.
+ *
+ * This is a THIRD divergence from origin/artix in this file, on top of the
+ * two AGENTS.md already records (the %x clock, and the symbolic
+ * unknown_str/mute marker). It belongs to the Wayland branch alone and
+ * must NOT be ported back: under dwm, status2d renders these correctly.
+ */
 
 static const struct arg args[] = {
 	/* function        format                                              argument */
-	{ cpu_perc,        "^c#7aa2f7^ ^c#a9b1d6^ %s%%",                      NULL },
-	{ ram_used,        "^c#16161e^ | ^c#bb9af7^ ^c#a9b1d6^ %s",         NULL },
-	{ battery_perc,    "^c#16161e^ | ^c#9ece6a^ ^c#a9b1d6^ %s%%",         "BAT1" },
-	{ battery_state,   "^c#a9b1d6^%s",                                     "BAT1" },
-	{ run_command,     "^c#16161e^ | ^c#7dcfff^ ^c#a9b1d6^ %s",           "[ \"$(pamixer --get-mute)\" = 'true' ] && echo '' || pamixer --get-volume" },
+	{ cpu_perc,        "  %s%%",                      NULL },
+	{ ram_used,        " |   %s",         NULL },
+	{ battery_perc,    " |   %s%%",         "BAT1" },
+	{ battery_state,   "%s",                                     "BAT1" },
+	{ run_command,     " |   %s",           "[ \"$(pamixer --get-mute)\" = 'true' ] && echo '' || pamixer --get-volume" },
 	{ datetime,        " | %s |",          "%x %H:%M" },
 };
 

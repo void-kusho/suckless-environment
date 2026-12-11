@@ -1,0 +1,103 @@
+#!/bin/sh
+# dmenu(1) -> wmenu(1), for the Wayland session.
+#
+# utils/common/dmenu.c execs the literal name "dmenu" and speaks dmenu's
+# flags, and dwl/config.h passes dmenu's colour flags. wmenu reads items
+# from stdin and prints the selection to stdout exactly as dmenu does, so
+# the only difference between them is the spelling of the options. That is
+# this file, and it is why none of the C utilities had to change.
+#
+# Installed as $PREFIX/bin/dmenu by utils/Makefile. The X11 dmenu package is
+# NOT installed on this branch, so nothing shadows it.
+#
+# Translation table, read off wmenu 0.2.0 (menu.c:menu_getopts):
+#
+#   dmenu        wmenu    note
+#   -p PROMPT    -p       same
+#   -l LINES     -l       same
+#   -i           -i       same
+#   -b           -b       same (menu at the bottom)
+#   -fn FONT     -f       VALUE DIFFERS -- see below
+#   -nb COLOR    -N       normal background
+#   -nf COLOR    -n       normal foreground
+#   -sb COLOR    -S       selection background
+#   -sf COLOR    -s       selection foreground
+#   -c           --       centred: wmenu has no equivalent, dropped
+#   -bw N        --       border width: no equivalent, dropped
+#   -m N         --       dmenu takes a monitor INDEX, wmenu takes an output
+#                         NAME (-o). There is no reliable mapping between
+#                         them, so this is dropped; wmenu then uses the
+#                         focused output, which is what the index meant.
+#
+# Colours pass through untouched: wmenu's parse_color() skips a leading '#'
+# (menu.c:68), so "#151515" and "151515" are both accepted.
+#
+# The font does NOT pass through. dmenu takes a fontconfig pattern
+# ("Iosevka Nerd Font:size=14"); wmenu's -f is a Pango font description
+# ("Iosevka Nerd Font 14"). Handed the fontconfig form, Pango reads the
+# whole string as a family name, fails to find it, and falls back to a
+# default face at a default size -- the menu still appears, in the wrong
+# font, with no diagnostic anywhere. So it is converted below.
+
+set -eu
+
+font=""
+prompt=""
+lines=""
+nocase=""
+bottom=""
+normbg=""
+normfg=""
+selbg=""
+selfg=""
+
+# Parse dmenu's options. This consumes "$@" entirely, which is what lets the
+# second half rebuild the positional parameters for wmenu.
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+		-p)  prompt="$2"; shift 2 ;;
+		-l)  lines="$2";  shift 2 ;;
+		-fn) font="$2";   shift 2 ;;
+		-nb) normbg="$2"; shift 2 ;;
+		-nf) normfg="$2"; shift 2 ;;
+		-sb) selbg="$2";  shift 2 ;;
+		-sf) selfg="$2";  shift 2 ;;
+		-i)  nocase=1;    shift ;;
+		-b)  bottom=1;    shift ;;
+		# X11-only. Dropped rather than forwarded: wmenu exits with its
+		# usage message on an unknown option, and the menu never appears.
+		-c)  shift ;;
+		-bw) shift 2 ;;
+		-m)  shift 2 ;;
+		*)   shift ;;
+	esac
+done
+
+# if/then and not `[ -n "$x" ] && set -- ...': under `set -e' an AND-OR
+# list whose final status is non-zero terminates the script, so the first
+# option that happened to be unset would exit here silently and the menu
+# would simply never appear. POSIX exempts every command of an AND-OR list
+# except the last -- the list's own status is not exempt.
+set --
+if [ -n "$prompt" ]; then set -- "$@" -p "$prompt"; fi
+if [ -n "$lines"  ]; then set -- "$@" -l "$lines";  fi
+if [ -n "$nocase" ]; then set -- "$@" -i;           fi
+if [ -n "$bottom" ]; then set -- "$@" -b;           fi
+if [ -n "$normbg" ]; then set -- "$@" -N "$normbg"; fi
+if [ -n "$normfg" ]; then set -- "$@" -n "$normfg"; fi
+if [ -n "$selbg"  ]; then set -- "$@" -S "$selbg";  fi
+if [ -n "$selfg"  ]; then set -- "$@" -s "$selfg";  fi
+
+# fontconfig "Family:size=N" (or ":pixelsize=N") -> Pango "Family N".
+# Any other fontconfig property is dropped; Pango has no syntax for it.
+if [ -n "$font" ]; then
+	family=${font%%:*}
+	size=$(printf '%s' "$font" | sed -n 's/.*:\(pixel\)\{0,1\}size=\([0-9][0-9]*\).*/\2/p')
+	if [ -n "$size" ]; then
+		set -- "$@" -f "$family $size"
+	else
+		set -- "$@" -f "$family"
+	fi
+fi
+
+exec wmenu "$@"

@@ -51,12 +51,15 @@ alias ....='cd ../../..'
 
 alias modrinth='flatpak run com.modrinth.ModrinthApp'
 
-# --- Prompt: user@host cwd (git-branch) $  —  Tokyo Night ---
-# green #9ece6a, blue #7aa2f7, yellow #e0af68, magenta #bb9af7, fg #c0caf5
+# --- Prompt: user@host cwd (git-branch) $  —  symbiote ---
+# The same palette as dwl, foot, dunst and Ly: #6e6e6e context, #949494
+# body, #ffffff for the two things worth looking at (where you are, and
+# where to type). No hue at all -- the one non-grey in this desktop,
+# #c67777, is spent on errors and urgency, and a prompt is neither.
 parse_git_branch() {
     git branch 2>/dev/null | sed -n 's/^\* \(.*\)/ (\1)/p'
 }
-PS1='\[\e[38;2;158;206;106m\]\u@\h\[\e[0m\] \[\e[38;2;122;162;247m\]\W\[\e[38;2;224;175;104m\]$(parse_git_branch)\[\e[0m\] \[\e[38;2;187;154;247m\]\$\[\e[0m\] '
+PS1='\[\e[38;2;110;110;110m\]\u@\h\[\e[0m\] \[\e[38;2;255;255;255m\]\W\[\e[38;2;148;148;148m\]$(parse_git_branch)\[\e[0m\] \[\e[38;2;255;255;255m\]\$\[\e[0m\] '
 
 # --- Completion ---
 [ -f /etc/bash_completion ] && . /etc/bash_completion
@@ -67,18 +70,24 @@ PS1='\[\e[38;2;158;206;106m\]\u@\h\[\e[0m\] \[\e[38;2;122;162;247m\]\W\[\e[38;2;
 export EDITOR='emacsclient -a emacs'
 export VISUAL="$EDITOR"
 
-# --- Greeting on a new st terminal ---
+# --- Greeting on a new terminal ---
 # fastfetch first: nixpkgs dropped neofetch as unmaintained, while Guix and
 # Artix still carry it. Trying both keeps this file identical across branches.
 # neofetch on Artix/Guix; neowofetch (the maintained fork, same config file)
 # on NixOS, which dropped neofetch. Trying all three keeps this file identical
 # across branches.
-if [ "$TERM" = "st-256color" ]; then
+# foot as well as st: this branch runs foot, which sets TERM=foot, and the
+# test for st alone meant the greeting silently never appeared. Both names
+# are listed rather than one swapped for the other, so the file stays
+# identical across the X11 and Wayland branches.
+case "$TERM" in
+  st-256color | foot | foot-extra)
     for _f in neofetch neowofetch fastfetch; do
         if command -v "$_f" >/dev/null 2>&1; then "$_f"; break; fi
     done
     unset _f
-fi
+    ;;
+esac
 
 # --- Per-user toolchains (present only if you installed them) ---
 [ -f "$HOME/.deno/env" ] && . "$HOME/.deno/env"

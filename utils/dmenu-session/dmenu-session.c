@@ -28,42 +28,26 @@ confirm(const char *prompt, char *const extra_argv[])
 static void
 action_lock(void)
 {
-	const char *display;
-	const char *pgrep_cmd[] = { "pgrep", "-f", "betterlockscreen", NULL };
-	/* Valid betterlockscreen invocation: -l takes the EFFECT as its
-	 * argument ("blur", "dim", ...), which selects a cached image by
-	 * name (current/lock_<effect>.png). Anything else -- like a stray
-	 * option -- falls through to lockselect()'s default case and
-	 * silently locks with the wrong/raw image.
+	/* swaylock, not betterlockscreen: that one is i3lock-color in a
+	 * wrapper and so X11-only. swaylock locks through
+	 * ext-session-lock-v1, which dwl 0.9 implements, so the screen is
+	 * locked by the COMPOSITOR -- if swaylock crashes the session stays
+	 * locked instead of falling open, which was never true of i3lock.
 	 *
-	 * The cache lives in ~/.cache/betterlockscreen and NOTHING in this
-	 * repository regenerates it: not this program, not autostart.sh,
-	 * not the dwm launcher, which paints the wallpaper and stops
-	 * there. `betterlockscreen -u <image>' writes it once, by hand --
-	 * README carries that step. Without a cache betterlockscreen says
-	 * "FAILSAFE MODE" and locks to a flat colour instead.
+	 * It authenticates against the PAM service named "swaylock"; NixOS
+	 * creates /etc/pam.d/swaylock only when security.pam.services.swaylock
+	 * is set, and without it PAM falls through to `other' (pam_warn +
+	 * pam_deny) and the password is never even read. nix/module.nix sets
+	 * it; this is the same trap i3lock had.
 	 *
-	 * --display 1 is passed to i3lock-color as -S, which places the
-	 * unlock indicator and the clock ONLY. It never moves the
-	 * background image, which is drawn on every screen either way. The
-	 * number is zero-indexed and ordered by libxinerama, so it names
-	 * the SECOND output by position -- not DP-1 by name. Dropping it
-	 * puts the loginbox on both screens. */
-	const char *lock_cmd[] = {
-		"betterlockscreen", "-l", "blur", "--display", "1",
-		NULL
-	};
+	 * No DISPLAY check: there is no DISPLAY, and demanding one is what
+	 * made the X11 version refuse to run here at all. */
+	const char *pgrep_cmd[] = { "pgrep", "-x", "swaylock", NULL };
+	const char *lock_cmd[] = { "swaylock", "-f", NULL };
 
-	/* Validate DISPLAY before spawning X11-dependent betterlockscreen */
-	display = getenv("DISPLAY");
-	if (!display || !*display) {
-		warn("DISPLAY not set");
-		return;
-	}
-
-	/* Prevent duplicate betterlockscreen instances.
-	 * Use -f (not -x) because "betterlockscreen" is 16 chars,
-	 * exceeding Linux's 15-char comm field (TASK_COMM_LEN). */
+	/* Prevent duplicate lock instances. -x is safe where betterlockscreen
+	 * needed -f: "swaylock" is 8 characters, inside the 15-character comm
+	 * field (TASK_COMM_LEN). */
 	if (exec_wait(pgrep_cmd) == 0)
 		return;
 
@@ -75,19 +59,25 @@ action_logout(char *const extra_argv[])
 {
 	const char *kill_slstatus[] = { "pkill", "-x", "slstatus", NULL };
 	const char *kill_clipd[] = { "pkill", "-x", "dmenu-clipd", NULL };
+	const char *kill_wlpaste[] = { "pkill", "-x", "wl-paste", NULL };
 	const char *kill_dunst[] = { "pkill", "-x", "dunst", NULL };
-	const char *kill_dwm[] = { "pkill", "-x", "dwm", NULL };
+	const char *kill_dwl[] = { "pkill", "-x", "dwl", NULL };
 
 	if (!confirm("logout?", extra_argv))
 		return;
 
-	/* Kill daemons in order: slstatus, dmenu-clipd, dunst, then dwm.
-	 * dwm is killed LAST because it is the session leader --
-	 * when dwm exits, the X session tears down. */
+	/* Kill daemons in order, dwl LAST: it is the session leader, and
+	 * when the compositor exits every Wayland client loses its socket.
+	 *
+	 * wl-paste is named explicitly because dmenu-clipd EXECS it -- the
+	 * daemon becomes wl-paste, so after startup there is no process
+	 * called dmenu-clipd left to signal. Killing only the old name left
+	 * a clipboard watcher behind on every logout. */
 	exec_wait(kill_slstatus);
 	exec_wait(kill_clipd);
+	exec_wait(kill_wlpaste);
 	exec_wait(kill_dunst);
-	exec_wait(kill_dwm);
+	exec_wait(kill_dwl);
 }
 
 /* Power commands go through systemctl, not loginctl.
