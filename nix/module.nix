@@ -185,13 +185,71 @@ let
     export XMODIFIERS=@im=fcitx
 
     # The bar's status text arrives on dwl's STDIN (the `bar' patch), one
-    # line per update, last line wins. The loop is the supervisor the X11
-    # session had: if slstatus dies it is restarted and keeps feeding the
-    # same pipe. When dwl exits it closes the read end, the loop takes
-    # SIGPIPE, and the session ends -- so the session's lifetime is the
-    # compositor's, not slstatus's.
-    exec ${pkgs.bash}/bin/bash -c \
-      'while :; do ${packages.slstatus}/bin/slstatus -s; sleep 1; done | exec ${packages.dwl}/bin/dwl -s ${dwl-autostart}'
+    # line per update, last line wins, with slstatus under the supervisor
+    # loop the X11 session had: if it dies it is restarted and keeps feeding
+    # the same reader.
+    #
+    # The compositor runs in the FOREGROUND and the supervisor is a
+    # background job writing into a FIFO. The obvious shape is a pipeline,
+    # it is what this launcher was, and it is why logging out never came
+    # back to the greeter:
+    #
+    #     exec bash -c 'while :; do slstatus -s; sleep 1; done | exec dwl -s ...'
+    #
+    # A pipeline's STATUS is its last member's; its LIFETIME is all of them,
+    # and bash does not return until every member has. The left member here
+    # never ends. When dwl exits and the read end closes it is SLSTATUS that
+    # takes the SIGPIPE -- the shell running the loop never writes to the
+    # pipe itself, so it never gets one -- and the supervisor then does
+    # exactly what a supervisor is for: restarts it, once a second, forever.
+    # bash stays alive, dwl-session never exits, and ly's waitpid() on the
+    # session process never returns (ly 1.4.1 src/auth.zig:151). What that
+    # looks like is a greeter that will not come back; what it is, is ly
+    # waiting correctly for a session that cannot end.
+    #
+    # Nothing ELSE in the session needed fixing, which is worth knowing
+    # before reaching for more pkill: dwl's -s child is setsid()'d
+    # (dwl.c:2713) and cleanup() SIGTERMs that entire process group
+    # (dwl.c:986), so every daemon dwl-autostart starts is torn down by the
+    # compositor on its way out. slstatus was the one process outside that
+    # group, because it belongs to the launcher and not to dwl.
+    statusdir=$(${pkgs.coreutils}/bin/mktemp -d "''${XDG_RUNTIME_DIR:-/tmp}/dwl-status.XXXXXX")
+    ${pkgs.coreutils}/bin/mkfifo "$statusdir/status"
+
+    (
+      while :; do
+        ${packages.slstatus}/bin/slstatus -s
+        sleep 1
+      done
+    ) >"$statusdir/status" &
+    statusloop=$!
+
+    ${packages.dwl}/bin/dwl -s ${dwl-autostart} <"$statusdir/status" &
+    dwlpid=$!
+
+    # ly sends SIGTERM to the session's DIRECT child when it is asked to
+    # stop -- on `systemctl reboot', say -- and after the change above that
+    # child is this shell and no longer the compositor itself. Forward it,
+    # or dwl is orphaned and never reaches the cleanup() that hands the DRM
+    # device back and takes the daemons with it.
+    trap 'kill -TERM "$dwlpid" 2>/dev/null' HUP INT TERM
+
+    # `wait' returns the moment a trapped signal has been handled, with dwl
+    # still shutting down, so ask again until it is really gone. The last
+    # answer is its exit status, which is this session's.
+    while :; do
+      wait "$dwlpid"
+      rc=$?
+      kill -0 "$dwlpid" 2>/dev/null || break
+    done
+
+    # The supervisor, and with it the restarting. Any slstatus still running
+    # is writing into a FIFO whose reader is gone and dies of SIGPIPE at its
+    # next line, within the second -- the mechanism the comment here used to
+    # credit for ending the session, which only ever reached the child.
+    kill "$statusloop" 2>/dev/null
+    rm -rf "$statusdir"
+    exit "$rc"
   '';
 
   # Backlight permissions for the `video` group (and kbd backlight for

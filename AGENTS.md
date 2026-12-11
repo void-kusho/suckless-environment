@@ -53,7 +53,14 @@ QEMU_OPTS="-display none -serial file:$D/serial.log -monitor unix:$D/mon.sock,se
 ```
 
 QEMU takes a second `-display`, last one wins, so the gtk option baked into
-`hosts/vm.nix` does not have to be removed to do this. `screendump` writes
+`hosts/vm.nix` does not have to be removed to do this.
+
+`hosts/vm.nix` boots straight into dwl with `ly.enable = false`, so anything
+about the GREETER — the logout path above all — cannot be driven there as it
+stands. Build a throwaway host on top of it instead of editing the tracked
+one: `ly.enable = mkForce true`, `getty.autologinUser = mkForce null` (ly
+owns tty1), and seed `/etc/ly/save.txt` with `<user>:2`, or the greeter opens
+on index 0, which is a bash prompt. `screendump` writes
 a PPM of the real framebuffer; read it and look. Four defects on this
 branch were invisible to `nix flake check` and obvious in one screenshot:
 slstatus' status2d escapes drawn as literal text, foot's deprecated
@@ -195,6 +202,28 @@ When the host and the template drift, the host is right.
   handed to `dwl -s`, which `run()` forks only after the socket exists
   (`dwl.c:2603`), and why the autostart hook is sourced there and not in
   the launcher.
+- **A pipeline ends when its LAST member exits; it does not END until all
+  of them have.** The launcher in `nix/module.nix` used to be
+  `exec bash -c 'while :; do slstatus -s; sleep 1; done | exec dwl -s ...'`,
+  and that one line is why logging out never came back to the greeter. When
+  dwl closes the read end it is SLSTATUS that takes the SIGPIPE — the shell
+  running the loop never writes to the pipe itself, so it never gets one —
+  and the supervisor then does its job and restarts it, once a second,
+  forever. bash never returns, `dwl-session` never exits, and ly's
+  `waitpid()` on the session process never returns (ly 1.4.1
+  `src/auth.zig:151`). It reads as a greeter that will not come back and it
+  is ly waiting, correctly, for a session that cannot end. The compositor
+  now runs in the FOREGROUND, with the supervisor a background job writing
+  into a FIFO, and the launcher kills it after dwl returns.
+
+  Two facts worth keeping, both read out of `dwl.c` rather than guessed:
+  dwl's `-s` child is `setsid()`'d (`dwl.c:2713`) and `cleanup()` SIGTERMs
+  that whole process group (`dwl.c:986`), so **every daemon
+  `dwl-autostart` starts is torn down by the compositor itself** — reach
+  for more `pkill` only for something outside that group, which slstatus
+  was. And ly sends SIGTERM to the session's DIRECT child, which is now the
+  launcher and no longer dwl, so the launcher forwards it.
+
 - **Session state** (monitor MODE, pointer warp) lives in
   `~/.config/suckless/autostart.sh`, never in `nix/`. The POSITION of each
   output and its adaptive-sync bit live in `dwl/config.h`'s monrules
