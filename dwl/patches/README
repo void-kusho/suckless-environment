@@ -21,6 +21,12 @@ Patches applied to dwl 0.9, in this exact order (see nix/packages.nix):
                       see its own header for why nothing outside the
                       compositor could supply it.
 
+  5. dwl-locale-20261211-0.9.diff
+                      tag names and layout symbols in the session's
+                      language, from $LANGUAGE.  dwm's locale patch carried
+                      across; also widens Monitor.ltsymbol 16 -> 32 and adds
+                      the NumTranslations compile-time check dwl lacks.
+
 The first three are rebases, and none of them is upstream's file verbatim.  What
 was taken from the collection (codeberg.org/dwl/dwl-patches at 16c5943) and
 what had to be redone:
@@ -60,8 +66,9 @@ Verified: the result compiles against wlroots 0.20.2 with XWayland, links
 fcft and pixman, runs (`dwl -v'), and installs
 share/wayland-sessions/dwl.desktop.
 
-dwl/config.h is written against the RESULT of all three and will not compile
-without them.
+dwl/config.h is written against the RESULT of all five and will not compile
+without them -- it declares `translations', which only 5 gives a type to,
+and an adaptive-sync column that only 4 gives a field to.
 
 Not applied, and why:
 

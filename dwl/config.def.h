@@ -22,7 +22,7 @@ static uint32_t colors[][3]                = {
 };
 
 /* tagging */
-static char *tags[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
+static const char *tags[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
 
 /* logging */
 static int log_level = WLR_ERROR;
@@ -35,13 +35,41 @@ static const Rule rules[] = {
 };
 
 /* layout(s) */
-static const Layout layouts[] = {
+/* NOT const, and NOT by accident: localize() in dwl.c rewrites .symbol on
+ * every entry at startup, from the translations table below. */
+static Layout layouts[] = {
 	/* symbol     arrange function */
 	{ "[]=",      tile },
 	{ "><>",      NULL },    /* no layout function means floating behavior */
 	{ "[M]",      monocle },
 	{ "@|@",      snail },
 	{ "[\\]",     dwindle },
+};
+
+/* Interface language, chosen at startup by localize() in dwl.c from
+ * $LANGUAGE (or $LANG). One row per language, matched by PREFIX, so "pt"
+ * catches pt_BR and pt_PT alike; the empty row last matches anything and
+ * is the fallback. Byte-for-byte the same table as dwm/config.h on the
+ * `nixos' branch -- the two bars say the same words.
+ *
+ * The longest symbols here are 15 bytes ("| Lado a lado |" and
+ * "| Decrescente |"), which is why the patch widens Monitor.ltsymbol to
+ * 32: at 16 there is room for exactly these and for nothing anyone adds
+ * later. */
+static const Translation translations[] = {
+	/* lang   tags                                                    layout symbols: spiral, tile, float, monocle, dwindle */
+	{ "ja", { "一", "二", "三", "四", "五", "六", "七", "八", "九" },
+	        { "| 螺旋 |", "| 並列 |", "| 浮遊 |", "| 単窓 |", "| 漸減 |" } },
+	{ "zh", { "一", "二", "三", "四", "五", "六", "七", "八", "九" },
+	        { "| 螺旋 |", "| 平铺 |", "| 浮动 |", "| 全屏 |", "| 递减 |" } },
+	{ "pt", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Espiral |", "| Lado a lado |", "| Flutuante |", "| Monóculo |", "| Decrescente |" } },
+	{ "fr", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Spirale |", "| Mosaïque |", "| Flottant |", "| Monocle |", "| Décroît |" } },
+	{ "it", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Spirale |", "| Affiancato |", "| Flottante |", "| Monocolo |", "| Calante |" } },
+	{ "",   { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Spiral |", "| Tile |", "| Float |", "| Monocle |", "| Dwindle |" } },
 };
 
 /* monitors */

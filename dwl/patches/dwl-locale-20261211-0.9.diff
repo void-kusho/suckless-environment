@@ -1,0 +1,218 @@
+From: suckless-environment <nixos-wayland>
+Subject: [PATCH] the interface language, per session, in the bar
+
+dwm's locale patch, carried to dwl.  The tag names and the layout symbols
+are chosen at startup from $LANGUAGE (or $LANG), so the bar speaks the
+language dmenu-locale wrote for this session, from its very first frame.
+
+localize() is dwm's function unchanged in substance, and it transplants
+cleanly for one reason: `tags' is an array of POINTERS rather than of
+arrays, so the names can be swapped without copying, and `layouts' is made
+non-const in config.h so .symbol can be rewritten the same way.  The two
+loops are the whole mechanism.
+
+Two things are NOT dwm's, and both are dwl-specific:
+
+  * Monitor.ltsymbol is widened from 16 to 32.  Upstream dwl sizes it for
+    "[]=" and friends; every symbol in this config.h is a WORD, and the
+    longest translations -- "| Lado a lado |" and "| Decrescente |" -- are
+    15 bytes each.  That fits in 16 with exactly one byte to spare for the
+    terminator and none at all for the next language anyone adds, and
+    strncpy() truncates WITHOUT a terminator when the source fills the
+    buffer, so the failure mode is not a short symbol but a bar reading
+    off the end of the struct.  dwm widened the same field for the same
+    reason; this is where the two patches agree by arriving separately.
+
+  * struct NumTranslations is the compile-time check that every row names
+    every tag and every layout.  dwm has a NumTags check for this to sit
+    beside; dwl has none at all, so this is the first.  Verified by adding
+    a tenth tag without a tenth translation:
+
+        dwl.c:557: error: size of array 'limitexceeded' is negative
+
+    Without it, that mistake would compile, and localize() would read one
+    past the end of each row -- quietly, and only in the languages nobody
+    tested.
+
+tags also becomes `const char *' rather than `char *'.  Upstream's
+declaration would otherwise force a cast that throws away const on every
+assignment, and nothing in dwl writes through those pointers.
+
+A running session keeps the environment it started with, so a change of
+language takes effect at the next login.  That is the contract dmenu-locale
+already states when it writes ~/.config/suckless/locale, and the launcher
+in nix/module.nix sources that file before exec'ing dwl.
+
+Applies on top of bar + snail + dwindle + adaptive-sync, against dwl 0.9.
+---
+--- a/dwl.c	2026-12-11 10:24:59.408574332 -0300
++++ b/dwl.c	2026-12-11 10:26:05.073577993 -0300
+@@ -212,6 +212,15 @@
+ 	void (*arrange)(Monitor *);
+ } Layout;
+ 
++/* One row per interface language, in config.h. The array sizes are the
++ * counts config.h declares below; NumTranslations after the include is
++ * what refuses a build where the two disagree. */
++typedef struct {
++	const char *lang;
++	const char *tags[9];
++	const char *symbols[5];
++} Translation;
++
+ typedef struct {
+ 	struct wlr_buffer base;
+ 	struct wl_listener release;
+@@ -246,7 +255,16 @@
+ 	float mfact;
+ 	int gamma_lut_changed;
+ 	int nmaster;
+-	char ltsymbol[16];
++	/* 16 upstream. Every symbol in config.h is a WORD rather than the
++	 * usual "[]=", and the longest translations -- "| Lado a lado |" and
++	 * "| Decrescente |" -- are 15 bytes each, which leaves exactly one
++	 * byte of slack for the terminator and none at all for the next
++	 * language anyone adds. strncpy() at line ~619 truncates WITHOUT a
++	 * terminator when the source fills the buffer, so the failure would
++	 * not be a short symbol, it would be a bar reading off the end of
++	 * the struct. The margin is the fix; dwm's locale patch widened the
++	 * same field for the same reason. */
++	char ltsymbol[32];
+ 	int asleep;
+ 	Drwl *drw;
+ 	Buffer *pool[2];
+@@ -355,6 +373,7 @@
+ static void keypressmod(struct wl_listener *listener, void *data);
+ static int keyrepeat(void *data);
+ static void killclient(const Arg *arg);
++static void localize(void);
+ static void locksession(struct wl_listener *listener, void *data);
+ static void mapnotify(struct wl_listener *listener, void *data);
+ static void maximizenotify(struct wl_listener *listener, void *data);
+@@ -530,6 +549,15 @@
+ /* configuration, allows nested code to access above variables */
+ #include "config.h"
+ 
++/* Every translation must name every tag and every layout. Without this,
++ * adding a tenth tag to config.h would leave localize() reading one past
++ * the end of each row -- quietly, and only in the languages nobody tested.
++ * dwl has no NumTags check of its own to sit beside; this is the first. */
++struct NumTranslations {
++	char limitexceeded[(LENGTH(translations[0].tags) == LENGTH(tags)
++	                 && LENGTH(translations[0].symbols) == LENGTH(layouts)) ? 1 : -1];
++};
++
+ /* attempt to encapsulate suck into one file */
+ #include "client.h"
+ 
+@@ -2104,6 +2132,47 @@
+ 		client_send_close(sel);
+ }
+ 
++/* Tag names and layout symbols for the language this session was started
++ * in. Called before setup(), so the bar carries that language from its
++ * very first frame and nothing has to be redrawn.
++ *
++ * LANGUAGE is gettext's priority list -- "pt_BR:pt:en" -- and its first
++ * entry is the interface language, which is what dmenu-locale writes.
++ * LANG is the fallback for a session that has only that. The match is a
++ * PREFIX, so "pt_BR.UTF-8" finds the "pt" row; the last row in config.h
++ * has an empty prefix, which matches anything, and is why this always
++ * finds exactly one.
++ *
++ * A running session keeps the environment it started with, so a change of
++ * language takes effect at the next login -- the same contract
++ * dmenu-locale states when it writes the file.
++ *
++ * This is dwm's localize() unchanged in substance. It works here for the
++ * same reason it works there: `tags' is an array of pointers rather than
++ * of arrays, and `layouts' is non-const in config.h precisely so these
++ * two loops can rewrite it. */
++void
++localize(void)
++{
++	const char *lang;
++	size_t i, j;
++
++	if (!(lang = getenv("LANGUAGE")) || !*lang)
++		if (!(lang = getenv("LANG")))
++			lang = "";
++
++	for (i = 0; i < LENGTH(translations); i++) {
++		if (strncmp(lang, translations[i].lang,
++				strlen(translations[i].lang)))
++			continue;
++		for (j = 0; j < LENGTH(tags); j++)
++			tags[j] = translations[i].tags[j];
++		for (j = 0; j < LENGTH(layouts); j++)
++			layouts[j].symbol = translations[i].symbols[j];
++		return;
++	}
++}
++
+ void
+ locksession(struct wl_listener *listener, void *data)
+ {
+@@ -3862,6 +3931,7 @@
+ 	/* Wayland requires XDG_RUNTIME_DIR for creating its communications socket */
+ 	if (!getenv("XDG_RUNTIME_DIR"))
+ 		die("XDG_RUNTIME_DIR must be set");
++	localize();
+ 	setup();
+ 	run(startup_cmd);
+ 	cleanup();
+--- a/config.def.h	2026-12-11 10:24:59.408657984 -0300
++++ b/config.def.h	2026-12-11 10:26:19.175212824 -0300
+@@ -22,7 +22,7 @@
+ };
+ 
+ /* tagging */
+-static char *tags[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
++static const char *tags[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
+ 
+ /* logging */
+ static int log_level = WLR_ERROR;
+@@ -35,7 +35,9 @@
+ };
+ 
+ /* layout(s) */
+-static const Layout layouts[] = {
++/* NOT const, and NOT by accident: localize() in dwl.c rewrites .symbol on
++ * every entry at startup, from the translations table below. */
++static Layout layouts[] = {
+ 	/* symbol     arrange function */
+ 	{ "[]=",      tile },
+ 	{ "><>",      NULL },    /* no layout function means floating behavior */
+@@ -44,6 +46,32 @@
+ 	{ "[\\]",     dwindle },
+ };
+ 
++/* Interface language, chosen at startup by localize() in dwl.c from
++ * $LANGUAGE (or $LANG). One row per language, matched by PREFIX, so "pt"
++ * catches pt_BR and pt_PT alike; the empty row last matches anything and
++ * is the fallback. Byte-for-byte the same table as dwm/config.h on the
++ * `nixos' branch -- the two bars say the same words.
++ *
++ * The longest symbols here are 15 bytes ("| Lado a lado |" and
++ * "| Decrescente |"), which is why the patch widens Monitor.ltsymbol to
++ * 32: at 16 there is room for exactly these and for nothing anyone adds
++ * later. */
++static const Translation translations[] = {
++	/* lang   tags                                                    layout symbols: spiral, tile, float, monocle, dwindle */
++	{ "ja", { "一", "二", "三", "四", "五", "六", "七", "八", "九" },
++	        { "| 螺旋 |", "| 並列 |", "| 浮遊 |", "| 単窓 |", "| 漸減 |" } },
++	{ "zh", { "一", "二", "三", "四", "五", "六", "七", "八", "九" },
++	        { "| 螺旋 |", "| 平铺 |", "| 浮动 |", "| 全屏 |", "| 递减 |" } },
++	{ "pt", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
++	        { "| Espiral |", "| Lado a lado |", "| Flutuante |", "| Monóculo |", "| Decrescente |" } },
++	{ "fr", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
++	        { "| Spirale |", "| Mosaïque |", "| Flottant |", "| Monocle |", "| Décroît |" } },
++	{ "it", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
++	        { "| Spirale |", "| Affiancato |", "| Flottante |", "| Monocolo |", "| Calante |" } },
++	{ "",   { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
++	        { "| Spiral |", "| Tile |", "| Float |", "| Monocle |", "| Dwindle |" } },
++};
++
+ /* monitors */
+ /* (x=-1, y=-1) is reserved as an "autoconfigure" monitor position indicator
+  * WARNING: negative values other than (-1, -1) cause problems with Xwayland clients due to

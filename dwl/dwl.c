@@ -212,6 +212,15 @@ typedef struct {
 	void (*arrange)(Monitor *);
 } Layout;
 
+/* One row per interface language, in config.h. The array sizes are the
+ * counts config.h declares below; NumTranslations after the include is
+ * what refuses a build where the two disagree. */
+typedef struct {
+	const char *lang;
+	const char *tags[9];
+	const char *symbols[5];
+} Translation;
+
 typedef struct {
 	struct wlr_buffer base;
 	struct wl_listener release;
@@ -246,7 +255,16 @@ struct Monitor {
 	float mfact;
 	int gamma_lut_changed;
 	int nmaster;
-	char ltsymbol[16];
+	/* 16 upstream. Every symbol in config.h is a WORD rather than the
+	 * usual "[]=", and the longest translations -- "| Lado a lado |" and
+	 * "| Decrescente |" -- are 15 bytes each, which leaves exactly one
+	 * byte of slack for the terminator and none at all for the next
+	 * language anyone adds. strncpy() at line ~619 truncates WITHOUT a
+	 * terminator when the source fills the buffer, so the failure would
+	 * not be a short symbol, it would be a bar reading off the end of
+	 * the struct. The margin is the fix; dwm's locale patch widened the
+	 * same field for the same reason. */
+	char ltsymbol[32];
 	int asleep;
 	Drwl *drw;
 	Buffer *pool[2];
@@ -355,6 +373,7 @@ static void keypress(struct wl_listener *listener, void *data);
 static void keypressmod(struct wl_listener *listener, void *data);
 static int keyrepeat(void *data);
 static void killclient(const Arg *arg);
+static void localize(void);
 static void locksession(struct wl_listener *listener, void *data);
 static void mapnotify(struct wl_listener *listener, void *data);
 static void maximizenotify(struct wl_listener *listener, void *data);
@@ -529,6 +548,15 @@ static struct wlr_xwayland *xwayland;
 
 /* configuration, allows nested code to access above variables */
 #include "config.h"
+
+/* Every translation must name every tag and every layout. Without this,
+ * adding a tenth tag to config.h would leave localize() reading one past
+ * the end of each row -- quietly, and only in the languages nobody tested.
+ * dwl has no NumTags check of its own to sit beside; this is the first. */
+struct NumTranslations {
+	char limitexceeded[(LENGTH(translations[0].tags) == LENGTH(tags)
+	                 && LENGTH(translations[0].symbols) == LENGTH(layouts)) ? 1 : -1];
+};
 
 /* attempt to encapsulate suck into one file */
 #include "client.h"
@@ -2102,6 +2130,47 @@ killclient(const Arg *arg)
 	Client *sel = focustop(selmon);
 	if (sel)
 		client_send_close(sel);
+}
+
+/* Tag names and layout symbols for the language this session was started
+ * in. Called before setup(), so the bar carries that language from its
+ * very first frame and nothing has to be redrawn.
+ *
+ * LANGUAGE is gettext's priority list -- "pt_BR:pt:en" -- and its first
+ * entry is the interface language, which is what dmenu-locale writes.
+ * LANG is the fallback for a session that has only that. The match is a
+ * PREFIX, so "pt_BR.UTF-8" finds the "pt" row; the last row in config.h
+ * has an empty prefix, which matches anything, and is why this always
+ * finds exactly one.
+ *
+ * A running session keeps the environment it started with, so a change of
+ * language takes effect at the next login -- the same contract
+ * dmenu-locale states when it writes the file.
+ *
+ * This is dwm's localize() unchanged in substance. It works here for the
+ * same reason it works there: `tags' is an array of pointers rather than
+ * of arrays, and `layouts' is non-const in config.h precisely so these
+ * two loops can rewrite it. */
+void
+localize(void)
+{
+	const char *lang;
+	size_t i, j;
+
+	if (!(lang = getenv("LANGUAGE")) || !*lang)
+		if (!(lang = getenv("LANG")))
+			lang = "";
+
+	for (i = 0; i < LENGTH(translations); i++) {
+		if (strncmp(lang, translations[i].lang,
+				strlen(translations[i].lang)))
+			continue;
+		for (j = 0; j < LENGTH(tags); j++)
+			tags[j] = translations[i].tags[j];
+		for (j = 0; j < LENGTH(layouts); j++)
+			layouts[j].symbol = translations[i].symbols[j];
+		return;
+	}
 }
 
 void
@@ -3862,6 +3931,7 @@ main(int argc, char *argv[])
 	/* Wayland requires XDG_RUNTIME_DIR for creating its communications socket */
 	if (!getenv("XDG_RUNTIME_DIR"))
 		die("XDG_RUNTIME_DIR must be set");
+	localize();
 	setup();
 	run(startup_cmd);
 	cleanup();

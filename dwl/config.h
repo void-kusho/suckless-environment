@@ -68,13 +68,15 @@ static uint32_t colors[][3]                = {
 };
 
 /* tagging */
-/* The desktop's declared default locale is ja_JP (nix/module.nix), so these
- * are what a session with no language of its own shows -- the same numerals
- * dwm/config.h carries. The per-session `translations' table and localize()
- * are NOT here yet: they arrive with the dwl-locale patch, and that patch
- * must also widen ltsymbol, since the Portuguese layout names do not fit in
- * 16 bytes. Until then this is the ja_JP face of the bar, fixed. */
-static char *tags[] = { "一", "二", "三", "四", "五", "六", "七", "八", "九" };
+/* These are only the compiled-in defaults. localize() in dwl.c replaces
+ * them at startup from the `translations' table below, according to the
+ * session's $LANGUAGE -- so what the bar actually shows is decided at
+ * login, not here. They read as ja_JP because that is the desktop's
+ * declared default locale (nix/module.nix), which is also the row
+ * localize() would pick for a session that sets no language of its own.
+ *
+ * const, and the array of POINTERS is what localize() rewrites. */
+static const char *tags[] = { "一", "二", "三", "四", "五", "六", "七", "八", "九" };
 
 /* logging */
 static int log_level = WLR_ERROR;
@@ -92,13 +94,41 @@ static const Rule rules[] = {
 /* Same order as dwm/config.h, so Super+t/f/m/r/Shift+r mean the same thing
  * on both branches. `snail' is dwl's scalable answer to dwm's fibonacci
  * spiral and takes its place as layouts[0], the default. */
-static const Layout layouts[] = {
+/* NOT const, and NOT by accident: localize() in dwl.c rewrites .symbol on
+ * every entry at startup, from the translations table below. */
+static Layout layouts[] = {
 	/* symbol      arrange function */
 	{ "| 螺旋 |",  snail },   /* spiral -- first entry is the default */
 	{ "| 並列 |",  tile },
 	{ "| 浮遊 |",  NULL },    /* no layout function means floating behavior */
 	{ "| 単窓 |",  monocle },
 	{ "| 漸減 |",  dwindle },
+};
+
+/* Interface language, chosen at startup by localize() in dwl.c from
+ * $LANGUAGE (or $LANG). One row per language, matched by PREFIX, so "pt"
+ * catches pt_BR and pt_PT alike; the empty row last matches anything and
+ * is the fallback. Byte-for-byte the same table as dwm/config.h on the
+ * `nixos' branch -- the two bars say the same words.
+ *
+ * The longest symbols here are 15 bytes ("| Lado a lado |" and
+ * "| Decrescente |"), which is why the patch widens Monitor.ltsymbol to
+ * 32: at 16 there is room for exactly these and for nothing anyone adds
+ * later. */
+static const Translation translations[] = {
+	/* lang   tags                                                    layout symbols: spiral, tile, float, monocle, dwindle */
+	{ "ja", { "一", "二", "三", "四", "五", "六", "七", "八", "九" },
+	        { "| 螺旋 |", "| 並列 |", "| 浮遊 |", "| 単窓 |", "| 漸減 |" } },
+	{ "zh", { "一", "二", "三", "四", "五", "六", "七", "八", "九" },
+	        { "| 螺旋 |", "| 平铺 |", "| 浮动 |", "| 全屏 |", "| 递减 |" } },
+	{ "pt", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Espiral |", "| Lado a lado |", "| Flutuante |", "| Monóculo |", "| Decrescente |" } },
+	{ "fr", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Spirale |", "| Mosaïque |", "| Flottant |", "| Monocle |", "| Décroît |" } },
+	{ "it", { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Spirale |", "| Affiancato |", "| Flottante |", "| Monocolo |", "| Calante |" } },
+	{ "",   { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+	        { "| Spiral |", "| Tile |", "| Float |", "| Monocle |", "| Dwindle |" } },
 };
 
 /* monitors */
@@ -257,7 +287,10 @@ static const Key keys[] = {
 };
 
 static const Button buttons[] = {
-	{ ClkLtSymbol, 0,      BTN_LEFT,   setlayout,      {.v = &layouts[0]} },
+	/* {0} and not &layouts[0]: setlayout with a NULL argument TOGGLES
+	 * between the last two layouts, which is what dwm/config.h binds here
+	 * and what a click on the symbol means on the X11 branch. */
+	{ ClkLtSymbol, 0,      BTN_LEFT,   setlayout,      {0} },
 	{ ClkLtSymbol, 0,      BTN_RIGHT,  setlayout,      {.v = &layouts[2]} },
 	{ ClkTitle,    0,      BTN_MIDDLE, zoom,           {0} },
 	{ ClkStatus,   0,      BTN_MIDDLE, spawn,          {.v = termcmd} },

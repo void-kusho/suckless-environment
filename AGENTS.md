@@ -7,7 +7,8 @@ the commit that made it, so `git log` is the record.
 
 ## What this is
 
-A Wayland suckless desktop — dwl 0.9 (bar, snail, dwindle, adaptive-sync),
+A Wayland suckless desktop — dwl 0.9 (bar, snail, dwindle, adaptive-sync,
+locale),
 foot, wmenu behind a dmenu shim, slstatus 1.1, a C utility suite, Doom
 Emacs — declared for **NixOS** as a flake. The compositor IS the display
 server; there is no X server, and XWayland is compiled into dwl for the
@@ -150,7 +151,10 @@ When the host and the template drift, the host is right.
   The two files below are out of parity on BOTH NixOS branches, on the
   owner's request, and are to be ported to `origin/artix` to close it:
   - `dwm/config.h` — inert here (dwm is not installed), kept for the
-    `nixos` branch. `Super+i` spawns `dmenu-locale` and `incnmaster`
+    `nixos` branch. The same table and the same two bindings now live in
+    `dwl/config.h`, backed by `dwl-locale-*.diff`, so the feature is not
+    missing on this branch — it moved. `Super+i` spawns `dmenu-locale`
+    and `incnmaster`
     moved to `Super+Shift+i` (plus the `localecmd` array); and the
     `translations` table that gives the tags and the layout names in the
     session's language, with `layouts` no longer `const` because
