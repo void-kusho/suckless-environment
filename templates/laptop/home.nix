@@ -57,7 +57,7 @@
 
   # Deliberately NOT declaring `programs.bash' here: it would write its own
   # ~/.bashrc, which does not load the /etc/bashrc where the desktop module
-  # injects history, shopts, the Tokyo Night prompt, the aliases and the
+  # injects history, shopts, the monochrome prompt, the aliases and the
   # hyfetch greeting.
 
   # Same meaning as system.stateVersion: the defaults this was written

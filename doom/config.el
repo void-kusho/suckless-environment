@@ -32,8 +32,53 @@
 ;; There are two ways to load a theme. Both assume the theme is installed and
 ;; available. You can either set `doom-theme' or manually load a theme with the
 ;; `load-theme' function. This is the default:
-(setq doom-theme 'doom-tokyo-night)
+;; doom-plain-dark, not doom-tokyo-night: the desktop is monochrome now, and
+;; this is the only stock Doom theme that already is -- ten greys
+;; (#050505 .. #e7e5e3) and a single warm accent (#ffdddd), which is the same
+;; shape as the palette dwl, foot, dunst and Ly share.  Choosing it rather
+;; than writing a theme file means Doom's own faces, and every module's,
+;; keep working; only the handful of colours below are pinned.
+(setq doom-theme 'doom-plain-dark)
 (setq doom-font (font-spec :family "Iosevka Nerd Font" :size 16))
+
+;; The symbiote palette, sampled from the wallpaper and shared with
+;; dwl/config.h, foot/foot.ini, dunst/dunstrc and Ly:
+;;
+;;   #151515  the field          #949494  the spider's abdomen (body text)
+;;   #0d0d0d  below the field    #c8c8c8  one step brighter
+;;   #3d3d3d  its inked edges    #ffffff  the emblem
+;;   #6e6e6e  dimmed             #c67777  the only non-grey, for errors
+;;
+;; Syntax is separated by LUMINANCE rather than hue -- keywords and function
+;; names are white, strings and types one step down, comments dimmed -- which
+;; is the same decision foot.ini records for the terminal.  `error' and
+;; `warning' keep the one accent, because a monochrome desktop still has to
+;; be able to say that something went wrong.
+;;
+;; custom-set-faces! and not custom-set-faces: Doom's macro defers until
+;; after the theme loads, so these win instead of being overwritten by it.
+(custom-set-faces!
+  '(default                      :background "#151515" :foreground "#949494")
+  '(fringe                       :background "#151515")
+  '(hl-line                      :background "#1c1c1c")
+  '(cursor                       :background "#ffffff")
+  '(region                       :background "#3d3d3d" :foreground "#ffffff")
+  '(vertical-border              :foreground "#6e6e6e" :background "#151515")
+  '(line-number                  :foreground "#8a8a8a" :background "#151515")
+  '(line-number-current-line     :foreground "#ffffff" :background "#151515")
+  '(mode-line                    :background "#0d0d0d" :foreground "#ffffff")
+  '(mode-line-inactive           :background "#0d0d0d" :foreground "#8a8a8a")
+  '(font-lock-comment-face       :foreground "#8a8a8a" :slant italic)
+  '(font-lock-doc-face           :foreground "#8a8a8a" :slant italic)
+  '(font-lock-keyword-face       :foreground "#ffffff" :weight bold)
+  '(font-lock-function-name-face :foreground "#ffffff")
+  '(font-lock-variable-name-face :foreground "#949494")
+  '(font-lock-string-face        :foreground "#c8c8c8")
+  '(font-lock-type-face          :foreground "#c8c8c8")
+  '(font-lock-constant-face      :foreground "#c8c8c8")
+  '(font-lock-builtin-face       :foreground "#c8c8c8")
+  '(error                        :foreground "#c67777" :weight bold)
+  '(warning                      :foreground "#c67777"))
 
 ;; This determines the style of line numbers in effect. If set to `nil', line
 ;; numbers are disabled. For relative line numbers, set this to `relative'.

@@ -1,12 +1,19 @@
 # suckless-environment
 
-A minimal X11 desktop for **NixOS**: dwm, st, dmenu and slstatus built from
-the sources in this repository, a small suite of C utilities, and Doom Emacs.
-Tokyo Night everywhere, Japanese input, one toggle:
+A minimal Wayland desktop for **NixOS**: dwl, foot, wmenu and slstatus, a
+small suite of C utilities, and Doom Emacs. Monochrome everywhere, Japanese
+input, one toggle:
 
 ```nix
 programs.suckless-environment.enable = true;
 ```
+
+> **This manual has not caught up with the branch.** `nixos-wayland`
+> replaced dwm with dwl, st with foot and dmenu with wmenu behind a shim,
+> and repainted the desktop from Tokyo Night to a monochrome palette. The
+> sections below still describe the X11 build in places — where this file
+> and `AGENTS.md` disagree, `AGENTS.md` is current, and where either
+> disagrees with the machine, the machine is right.
 
 ## At a glance
 
@@ -558,8 +565,8 @@ package added to that list.
 Papirus-Dark, Adwaita cursors, Noto Sans 11. `lxappearance` writes
 `~/.config/gtk-3.0/settings.ini`, which overrides it.
 
-**tmux** is the reference machine's configuration — Tokyo Night Moon,
-`C-Space` prefix, vi copy-mode through `xclip`, `Alt+hjkl` panes,
+**tmux** is the reference machine's configuration — the symbiote palette,
+`C-Space` prefix, vi copy-mode through `wl-copy`, `Alt+hjkl` panes,
 `Alt+1..9` windows — deployed as `/etc/tmux.conf`. Like `$DOOMDIR` it is
 read-only: its `bind r` reloads a file that does not exist, and changes come
 from a rebuild.
@@ -583,8 +590,8 @@ whether or not `$DOOMDIR` is set. It is never read here and safe to delete.
 
 ## Login
 
-**Ly is the display manager**, on tty1, in the Tokyo Night palette, with
-dwm registered as `none+dwm` and selected by default. Ly is a TUI on the
+**Ly is the display manager**, on tty1, in the symbiote palette, with
+dwl registered as a Wayland session and selected by default. Ly is a TUI on the
 Linux console, which has two consequences: the password is typed on the
 **console** keymap (`br-abnt2`, set by the module), not X's; and the clock is
 ASCII, because the console font has no CJK.

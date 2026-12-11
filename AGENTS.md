@@ -167,6 +167,29 @@ When the host and the template drift, the host is right.
   `dwm-locale-*.diff` and `slstatus-locale-*.diff`. The second is one
   line — `setlocale(LC_ALL, "")` — and without it `%x` is frozen at the C
   locale's `12/09/26` whatever the session exports.
+- **The greeter and the TTY have sixteen colours, and they are not
+  negotiable.** Ly 1.4.1 takes real 24-bit colour and the generated
+  `/etc/ly/config.ini` really does say `bg=0x00151515`, but it draws on the
+  Linux VT, which quantises every 24-bit sequence to one of sixteen and
+  then renders that index from the current palette. A screendump of the
+  greeter measured 99.6 % `#000000` and 0.4 % `#aaaaaa` -- the stock
+  palette, with the configured values discarded in between. `console.colors`
+  in `nix/module.nix` is the only lever that changes what the framebuffer
+  can display; with it the same screendump is 99.6 % `#151515`. Setting a
+  colour in Ly's own options and not in the palette changes nothing you can
+  see.
+- **`/etc/xdg/gtk-3.0/settings.ini` does not actually apply the GTK theme.**
+  It is kept and it is correct, but on its own a GTK 3 window came up
+  Adwaita: measured 63.6 % `#2d2d2d` and 16 % `#353535`, where Graphite's
+  greys are `#0F0F0F` and `#121212`. The theme was installed and
+  discoverable -- lxappearance listed it -- and only the dark PREFERENCE
+  was honoured. `programs.dconf` and `org/gnome/desktop/interface` are what
+  GTK 4, libadwaita and xdg-desktop-portal read, and with those set the
+  window measures 78.3 % `#0F0F0F` and contains zero saturated pixels.
+  This was almost certainly broken on the `nixos` branch too, where
+  Arc-Dark and Adwaita-dark are both just "a dark window" to the eye; a
+  palette this narrow is what made it measurable. Check a theme by sampling
+  pixels, not by reading the config that names it.
 - **No compiler in the system.** Toolchains are `nix shell nixpkgs#…`; the
   user's home-manager list is the user's call. nix-ld exists for foreign
   binaries — list *direct* dependencies only, anything reached through it

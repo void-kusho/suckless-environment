@@ -338,10 +338,10 @@ in
         zip
         unzip
 
-        # Look and feel. dwm draws nothing but window borders, so without a
+        # Look and feel. dwl draws nothing but window borders, so without a
         # GTK theme every GTK app -- Thunar, Brave's dialogs, lxappearance
-        # itself -- comes up in raw light Adwaita against a Tokyo Night
-        # desktop. lxappearance is the GUI that changes it.
+        # itself -- comes up in raw light Adwaita against a black desktop.
+        # lxappearance is the GUI that changes it.
         # Configuring the system without a desktop environment. TUI where one
         # exists, GUI only where it does not.
         wifitui # TUI: wifi -- the same 0.13.0 the reference machine runs
@@ -352,8 +352,38 @@ in
         # run them against. `wlr-randr' above is the equivalent, and the
         # line it prints goes in autostart.sh exactly as xrandr's did.
         lxappearance # GUI: GTK theme, icons, cursor, UI font
-        arc-theme # Arc-Dark, the theme the reference machine uses
-        papirus-icon-theme
+
+        # Graphite in place of Arc-Dark. Arc-Dark is a BLUE theme -- #383c4a
+        # panels, a #5294e2 accent -- which was right beside Tokyo Night and
+        # is wrong beside this one. Graphite's `default' variant is its grey
+        # one (there is no "grey" in themeVariants; blue is what you get by
+        # naming nothing), and the `black' tweak takes the backgrounds down
+        # to #0F0F0F/#121212 against #E0E0E0 text -- close enough to
+        # #151515/#949494 that a GTK dialog no longer announces itself.
+        # `rimless' drops the border GTK draws around dialogs, which only
+        # ever fought dwl's own.
+        #
+        # The accents it keeps (#F28B82, #FDD633, #81C995) are semantic --
+        # error, warning, success -- and are the same concession foot makes
+        # by keeping red: a monochrome desktop still has to be able to say
+        # "this went wrong".
+        (graphite-gtk-theme.override {
+          themeVariants = [ "default" ];
+          colorVariants = [ "dark" ];
+          tweaks = [
+            "black"
+            "rimless"
+          ];
+        })
+
+        # Papirus with GREY folders. The icon set is otherwise unchanged --
+        # it is a full, coherent icon theme and redrawing one would be a
+        # project -- but its default folders are a saturated blue, and on a
+        # black desktop a file manager full of them is the one thing that
+        # breaks the whole effect. `color' feeds papirus-folders at build
+        # time, so this is still just the store path, with no activation
+        # script and nothing written into $HOME.
+        (papirus-icon-theme.override { color = "grey"; })
         adwaita-icon-theme # cursor fallback, and what GTK expects to exist
         qt6Packages.fcitx5-configtool # GUI: input methods and switch keys
 
@@ -471,7 +501,7 @@ in
       # colour is 0x01FF0000 and the rest are 0x00.
       bg = "0x00151515"; # the wallpaper's field
       fg = "0x00949494"; # the spider's abdomen
-      border_fg = "0x003d3d3d"; # its inked edges
+      border_fg = "0x006e6e6e"; # its inked edges, lifted to 3.58:1
       error_fg = "0x01c67777"; # the one non-grey, bold
 
       # ASCII on purpose. slstatus prints 年月日 and it is tempting to match
@@ -508,8 +538,48 @@ in
     # is ASCII, which is fine right up to the first "ç".
     console.font = lib.mkDefault "Lat2-Terminus16";
 
+    # The console's sixteen colours, repainted.
+    #
+    # This is what makes Ly follow the theme, and it is not where anyone
+    # would look for it. Ly 1.4.1 takes genuine 24-bit colour -- the
+    # generated config really does say bg=0x00151515, fg=0x00949494 -- but
+    # it draws on the Linux VT, and the VT has sixteen colours. The kernel
+    # quantises every 24-bit SGR sequence down to one of them and then
+    # renders that index out of the CURRENT palette. So the greeter came up
+    # #000000 on #aaaaaa, the stock palette, with the configured values
+    # thrown away in between. Measured: a screendump of the greeter was
+    # 99.6 % #000000 and 0.4 % #aaaaaa, and not one pixel of #151515.
+    #
+    # Repainting the palette fixes it from the other end: the indices Ly's
+    # colours land on now hold the symbiote values, so the greeter renders
+    # in-theme without Ly knowing anything about it. Every TTY and every
+    # boot message follows for free, which is the rest of the answer to
+    # "the desktop is monochrome" -- a console is part of the desktop the
+    # first time something goes wrong.
+    #
+    # Same sixteen as foot.ini, in the same order, so a program that draws
+    # the same box on a TTY and in the terminal draws it the same way.
+    console.colors = lib.mkDefault [
+      "151515" # 0  black -- the field
+      "c67777" # 1  red -- the only non-grey
+      "c8c8c8" # 2  green -- "added", read as lighter
+      "949494" # 3  yellow
+      "8a8a8a" # 4  blue -- the AA floor, 5.29:1
+      "a8a8a8" # 5  magenta
+      "bcbcbc" # 6  cyan
+      "d8d8d8" # 7  white
+      "8a8a8a" # 8  bright black -- what every TUI dims with; NOT darker
+      "d89090" # 9  bright red
+      "ffffff" # 10 bright green
+      "c8c8c8" # 11 bright yellow
+      "949494" # 12 bright blue
+      "c8c8c8" # 13 bright magenta
+      "e4e4e4" # 14 bright cyan
+      "ffffff" # 15 bright white
+    ];
+
     # Bash: the user's interactive shell configuration (history, shopts,
-    # Tokyo Night colors/prompt, aliases, neofetch greeting). Injected
+    # the monochrome prompt, aliases, neofetch greeting). Injected
     # into every interactive bash via /etc/bashrc.
     programs.bash = {
       interactiveShellInit = builtins.readFile ../bash/bashrc;
@@ -517,10 +587,10 @@ in
 
       # NixOS's stock prompt, silenced. Both of these land in /etc/bashrc,
       # and promptInit is emitted AFTER interactiveShellInit -- so the stock
-      # block reassigned PS1 over the Tokyo Night prompt that bash/bashrc
+      # block reassigned PS1 over the prompt that bash/bashrc
       # sets, unconditionally, on every terminal where TERM is not "dumb".
       # The result was NixOS's green [user@host:dir]$ on a desktop where
-      # everything else is Tokyo Night, and nothing in bash/bashrc could
+      # everything else is the symbiote palette, and nothing in bash/bashrc could
       # have fixed it: the overwrite happens later in the same file.
       #
       # Emptying it is also what keeps parity: bash/bashrc is byte-identical
@@ -580,7 +650,7 @@ in
     # rather than something imposed -- the same arrangement as dunstrc.
     environment.etc."xdg/foot/foot.ini".source = ../foot/foot.ini;
 
-    # tmux, with the reference machine's configuration: Tokyo Night Moon,
+    # tmux, with the reference machine's configuration: the symbiote palette,
     # C-Space as the prefix, vi copy-mode piping through wl-copy, Alt+hjkl and
     # Alt+1..9 for panes and windows. programs.tmux writes /etc/tmux.conf,
     # which tmux reads before anything in $HOME.
@@ -859,7 +929,7 @@ in
     # is exactly what lxappearance writes -- overrides all of this.
     environment.etc."xdg/gtk-3.0/settings.ini".text = ''
       [Settings]
-      gtk-theme-name=Arc-Dark
+      gtk-theme-name=Graphite-Dark
       gtk-icon-theme-name=Papirus-Dark
       gtk-cursor-theme-name=Adwaita
       gtk-font-name=Sans 11
@@ -868,6 +938,73 @@ in
       gtk-xft-hinting=1
       gtk-xft-hintstyle=hintmedium
     '';
+
+    # GTK 4 reads its own settings.ini and ignores the GTK 3 one, so the
+    # same values have to be stated twice. Not a copy for tidiness: without
+    # this, a GTK 4 application comes up in light Adwaita while a GTK 3 one
+    # beside it is dark, which is exactly what the file manager and the
+    # fcitx5 configuration tool do.
+    #
+    # gtk-theme-name is honoured only by GTK 4 apps that are NOT libadwaita;
+    # libadwaita ignores themes entirely and follows the colour-scheme
+    # preference instead, which is what prefer-dark-theme sets here.
+    environment.etc."xdg/gtk-4.0/settings.ini".text = ''
+      [Settings]
+      gtk-theme-name=Graphite-Dark
+      gtk-icon-theme-name=Papirus-Dark
+      gtk-cursor-theme-name=Adwaita
+      gtk-font-name=Sans 11
+      gtk-application-prefer-dark-theme=1
+      gtk-xft-antialias=1
+      gtk-xft-hinting=1
+      gtk-xft-hintstyle=hintmedium
+    '';
+
+    # dconf defaults, and the reason they are here rather than the obvious
+    # place.
+    #
+    # /etc/xdg/gtk-3.0/settings.ini above is correct and is kept, but it is
+    # not sufficient and on this desktop it was not working: a GTK 3 window
+    # in the test VM measured 63.6 % #2d2d2d and 16 % #353535 -- Adwaita's
+    # dark greys -- when Graphite's are #0F0F0F and #121212. The theme was
+    # installed (lxappearance listed it) and the file named it, and the
+    # application still came up Adwaita with only the dark PREFERENCE
+    # honoured. This is very likely not new: the X11 branch set the same
+    # file and nobody caught it, because Arc-Dark and Adwaita-dark are both
+    # "a dark window" at a glance, and only a palette this specific makes
+    # the difference measurable.
+    #
+    # org.gnome.desktop.interface is the setting GTK 4, libadwaita and
+    # xdg-desktop-portal all read, and it is what a desktop environment
+    # would be setting. Declaring it here is the same gesture as the
+    # settings.ini: a default, in a profile the user's own dconf writes
+    # over, so lxappearance still wins.
+    programs.dconf = {
+      enable = true;
+      profiles.user.databases = [
+        {
+          settings."org/gnome/desktop/interface" = {
+            gtk-theme = "Graphite-Dark";
+            icon-theme = "Papirus-Dark";
+            cursor-theme = "Adwaita";
+            font-name = "Sans 11";
+            color-scheme = "prefer-dark";
+          };
+        }
+      ];
+    };
+
+    # Qt had no theme at all on the X11 branch, and it showed: the only Qt
+    # application installed is the fcitx5 configuration tool, and it opened
+    # in default light Fusion. `gnome' is the platform theme that reads the
+    # GTK settings above for fonts and the colour-scheme preference, and
+    # adwaita-dark is the style; together they need no qt5ct, no Kvantum and
+    # no second configuration file to keep in step.
+    qt = {
+      enable = true;
+      platformTheme = "gnome";
+      style = "adwaita-dark";
+    };
 
     # Fonts: Iosevka Nerd Font everywhere in the configs; Noto CJK covers the
     # Japanese tag glyphs and status text; emoji for notifications.

@@ -165,7 +165,7 @@
   # A convenience alias. It goes here and not into home-manager on purpose:
   # declaring `programs.bash' for the user would make home-manager write its
   # own ~/.bashrc, which does not load the /etc/bashrc where the module
-  # injects history, shopts, the Tokyo Night prompt, the aliases and the
+  # injects history, shopts, the monochrome prompt, the aliases and the
   # hyfetch greeting. One alias is not worth trading the whole shell for.
   programs.bash.interactiveShellInit = lib.mkAfter ''
     alias btw='echo I use nixos, btw'

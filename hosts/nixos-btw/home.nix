@@ -158,7 +158,7 @@
 
   # Deliberately NOT declaring `programs.bash' here. It would write its own
   # ~/.bashrc, which does not load the /etc/bashrc where nix/module.nix
-  # injects history, shopts, the Tokyo Night prompt, the aliases and the
+  # injects history, shopts, the monochrome prompt, the aliases and the
   # hyfetch greeting. The `btw' alias stays in default.nix for the same
   # reason.
 

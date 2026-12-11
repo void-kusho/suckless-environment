@@ -41,7 +41,7 @@ static const char *fonts[]                 = {"Iosevka Nerd Font:size=14"};
  *   #161616   25.1 %  (same field, one step)
  *   #ffffff    5.5 %  the emblem and the eyes  -> selection, focused border
  *   #949494    1.5 %  the spider's abdomen     -> normal text
- *   #3d3d3d    p90    the inked brush edges    -> unfocused border
+ *   #3d3d3d    p90    the inked brush edges    -> backgrounds only (see SYM_EDGE)
  *
  * 88 % of the image is near-black, 5.5 % near-white, 6 % mid. That is the
  * whole theme: black and white, with exactly two greys in between and one
@@ -52,7 +52,13 @@ static const char *fonts[]                 = {"Iosevka Nerd Font:size=14"};
  */
 #define SYM_BLACK   0x151515ff /* the field */
 #define SYM_DEEP    0x0d0d0dff /* below the field: bar on an unfocused monitor */
-#define SYM_EDGE    0x3d3d3dff /* inked edge: unfocused border */
+/* Lifted from the wallpaper's own #3d3d3d, which measured 1.68:1 against
+ * the field -- an unfocused border you could not actually see. #6e6e6e is
+ * 3.58:1, over the 3:1 WCAG floor for a UI boundary, and still obviously
+ * not the white of a focused one. #3d3d3d survives in this palette only
+ * as a BACKGROUND (Doom's region, tmux's message bar), where it is the
+ * darker half of the pair and carries no glyphs itself. */
+#define SYM_EDGE    0x6e6e6eff /* inked edge: unfocused border, 3.58:1 */
 #define SYM_GREY    0x949494ff /* the abdomen: normal text */
 #define SYM_WHITE   0xffffffff /* the emblem: selection, focused border */
 #define SYM_URGENT  0xc67777ff /* the only non-grey */

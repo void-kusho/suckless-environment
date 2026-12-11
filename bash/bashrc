@@ -17,17 +17,28 @@ PROMPT_COMMAND='history -a'
 # --- Shell options ---
 shopt -s checkwinsize globstar autocd cdspell dirspell nocaseglob
 
-# --- Colors (Tokyo Night) ---
+# --- Colors (symbiote) ---
 alias ls='ls --color=auto'
 alias ll='ls -lh --color=auto'
 alias la='ls -lah --color=auto'
 alias grep='grep --color=auto'
 alias diff='diff --color=auto'
 
-# Tokyo Night grep match = red #f7768e
-export GREP_COLORS='ms=38;2;247;118;142:mc=38;2;247;118;142:sl=:cx=:fn=38;2;122;162;247:ln=38;2;224;175;104:bn=38;2;224;175;104:se=38;2;86;95;137'
-# Tokyo Night LS_COLORS
-export LS_COLORS='di=38;2;122;162;247:ln=38;2;125;207;255:ex=38;2;158;206;106:*.tar=38;2;247;118;142:*.zip=38;2;247;118;142:*.gz=38;2;247;118;142:*.md=38;2;224;175;104:*.json=38;2;224;175;104:*.sh=38;2;158;206;106'
+# The same palette as the rest of the desktop, as 24-bit SGR triples:
+#   #8a8a8a 138,138,138   #949494 148,148,148
+#   #c8c8c8 200,200,200   #ffffff 255,255,255   #c67777 198,119,119
+#
+# Separated by LUMINANCE rather than hue, exactly as foot.ini and Doom are.
+# The ONE place hue survives is the grep match itself -- it has to be found
+# at a glance in a wall of output, and that is what the single accent is
+# for. Bold is spent on the same thing, so a match reads even where the
+# terminal has no truecolor.
+export GREP_COLORS='ms=1;38;2;198;119;119:mc=1;38;2;198;119;119:sl=:cx=:fn=38;2;255;255;255:ln=38;2;148;148;148:bn=38;2;148;148;148:se=38;2;138;138;138'
+
+# Directories white (the emblem: what you navigate by), executables bright,
+# symlinks mid-grey, archives in the accent, everything else inherits the
+# terminal's foreground.
+export LS_COLORS='di=1;38;2;255;255;255:ln=38;2;148;148;148:ex=38;2;200;200;200:*.tar=38;2;198;119;119:*.zip=38;2;198;119;119:*.gz=38;2;198;119;119:*.md=38;2;200;200;200:*.json=38;2;200;200;200:*.sh=38;2;200;200;200'
 
 # --- Editor: Doom Emacs ---
 # emacsclient reuses a running daemon when there is one and falls back to a
@@ -59,7 +70,7 @@ alias modrinth='flatpak run com.modrinth.ModrinthApp'
 parse_git_branch() {
     git branch 2>/dev/null | sed -n 's/^\* \(.*\)/ (\1)/p'
 }
-PS1='\[\e[38;2;110;110;110m\]\u@\h\[\e[0m\] \[\e[38;2;255;255;255m\]\W\[\e[38;2;148;148;148m\]$(parse_git_branch)\[\e[0m\] \[\e[38;2;255;255;255m\]\$\[\e[0m\] '
+PS1='\[\e[38;2;138;138;138m\]\u@\h\[\e[0m\] \[\e[38;2;255;255;255m\]\W\[\e[38;2;148;148;148m\]$(parse_git_branch)\[\e[0m\] \[\e[38;2;255;255;255m\]\$\[\e[0m\] '
 
 # --- Completion ---
 [ -f /etc/bash_completion ] && . /etc/bash_completion

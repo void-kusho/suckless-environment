@@ -410,7 +410,7 @@
   # A convenience alias. It goes here and not into home-manager on purpose:
   # declaring `programs.bash' for the user would make home-manager write its
   # own ~/.bashrc, which does not load the /etc/bashrc where nix/module.nix
-  # injects bash/bashrc -- history, shopts, the Tokyo Night prompt, the
+  # injects bash/bashrc -- history, shopts, the monochrome prompt, the
   # aliases and the hyfetch greeting. One line of convenience is not worth
   # trading the whole shell for.
   programs.bash.interactiveShellInit = lib.mkAfter ''
