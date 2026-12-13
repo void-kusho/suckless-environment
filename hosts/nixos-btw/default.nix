@@ -213,39 +213,70 @@
   # driver had been told. Measured on this desk with glxgears -fullscreen
   # and drm_info: 0 with both outputs, 1 the moment eDP-1 was off.
   #
-  # Wayland removes the root window and with it that whole mechanism --
-  # but NOT the conclusion. wlroots drives a variable refresh rate for an
-  # output only while that output alone is presenting, so the single-output
-  # requirement survives the move intact, for a different reason. Which is
-  # why `vrr' below survives too.
+  # Wayland removes the root window and with it that whole mechanism. The
+  # conclusion was carried over anyway, and that was a mistake: this file
+  # used to say wlroots drives a variable rate only while one output alone
+  # presents, so the single-output requirement survived for a new reason.
+  # Nobody measured it here. With BOTH outputs lit, wlr-randr reported
+  # `Adaptive Sync: enabled' on DP-1 -- it engages with two monitors.
   #
-  # Asking for VRR is now one bit in dwl/config.h's monrules, applied by
-  # dwl/patches/dwl-adaptive-sync-*.diff: upstream dwl has no field for it
-  # and wlr-randr 0.5.0 has no flag for it.
+  # What it does when it engages is drop frames. On 2026-12-13 wlroots was
+  # failing page-flips on DP-1 all session -- `Atomic commit failed: Device
+  # or resource busy', 690 in 50 minutes -- and each one is a frame the
+  # panel never got, which looks like a flickering screen. Clearing the bit
+  # stopped it dead. So dwl/config.h's monrule for DP-1 now declares VRR
+  # OFF, and the measurement lives next to that rule.
+  #
+  # This script is therefore the OPT-IN rather than the enabler, and it can
+  # be, because the other claim that stood here was wrong too: wlr-randr
+  # 0.5.0 does have `--adaptive-sync enabled|disabled'. It sets the bit the
+  # compositor no longer asks for, at runtime, with no rebuild.
+  #
+  # Blanking eDP-1 is kept. It is not what makes VRR engage, but it is
+  # still the state you want a game in, and it is what `vrr on' has always
+  # done here.
   # ------------------------------------------------------------------
 
-  #   vrr on     eDP-1 off. DP-1 is the only output presenting, so wlroots
-  #              lets the CRTC run at a variable rate. dwl moves whatever
-  #              was on the laptop panel over to DP-1, and it stays there.
-  #   vrr off    the two-monitor layout again, from ./autostart.sh -- the
-  #              one place the wlr-randr line lives.
-  #   vrr        which of the two.
+  #   vrr on     eDP-1 off AND adaptive sync on for DP-1. dwl moves
+  #              whatever was on the laptop panel over to DP-1, and it
+  #              stays there. Expect dropped frames; that is the trade.
+  #   vrr off    adaptive sync off, then the two-monitor layout again from
+  #              ./autostart.sh -- the one place the wlr-randr line lives.
+  #   vrr        what is actually set, read back rather than inferred.
   environment.systemPackages = [
     (pkgs.writeShellScriptBin "vrr" ''
       set -eu
       wlr_randr=${pkgs.wlr-randr}/bin/wlr-randr
+
+      # Read one field out of DP-1's own stanza. `grep -A<n>' cannot do
+      # this: DP-1 lists 41 modes, so any -A big enough to reach its
+      # Adaptive Sync line also runs into eDP-1's stanza below it. Track
+      # the stanza instead -- a line with no leading blank ends it.
+      dp1_field() {
+        "$wlr_randr" | ${pkgs.gawk}/bin/awk -v pat="$1" '
+          /^DP-1 /        { in_dp1 = 1; next }
+          /^[^[:space:]]/ { in_dp1 = 0 }
+          in_dp1 && $0 ~ pat { print $NF; exit }'
+      }
+
       case "''${1-}" in
-        on)  exec "$wlr_randr" --output eDP-1 --off ;;
-        off) exec ${pkgs.runtimeShell} "$HOME/.config/suckless/autostart.sh" ;;
+        on)
+          "$wlr_randr" --output eDP-1 --off
+          "$wlr_randr" --output DP-1 --adaptive-sync enabled
+          echo "on: eDP-1 off, DP-1 adaptive sync $(dp1_field 'Adaptive Sync:')"
+          echo "watch for dropped frames: journalctl -b | grep -c 'Atomic commit failed'" ;;
+        off)
+          "$wlr_randr" --output DP-1 --adaptive-sync disabled || true
+          exec ${pkgs.runtimeShell} "$HOME/.config/suckless/autostart.sh" ;;
         "")
-          # wlr-randr lists every output and marks the disabled ones
-          # `Enabled: no'; there is no --listactivemonitors. Read the
-          # eDP-1 stanza and look at its Enabled line.
-          if "$wlr_randr" | ${pkgs.gnugrep}/bin/grep -A20 '^eDP-1 ' \
-             | ${pkgs.gnugrep}/bin/grep -qi 'Enabled: yes'; then
-            echo "off: eDP-1 is lit, so DP-1 is not the only output presenting; VRR cannot engage"
+          sync_state=$(dp1_field 'Adaptive Sync:')
+          edp1_lit=$("$wlr_randr" | ${pkgs.gnugrep}/bin/grep -A20 '^eDP-1 ' \
+            | ${pkgs.gnugrep}/bin/grep -ci 'Enabled: yes' || true)
+          echo "DP-1 adaptive sync: ''${sync_state:-unknown (no DP-1?)}"
+          if [ "$edp1_lit" != "0" ]; then
+            echo "eDP-1: lit. That does not stop VRR engaging -- it was never the gate."
           else
-            echo "on: DP-1 alone; wlroots can drive it at a variable rate"
+            echo "eDP-1: off."
           fi ;;
         *) echo "usage: vrr [on|off]" >&2; exit 64 ;;
       esac

@@ -13,9 +13,11 @@
  *   * Monitor.ltsymbol is char[16], not char[32]. A layout symbol must fit
  *     in 15 bytes plus the NUL -- and CJK is three bytes per character, so
  *     "| 螺旋 |" is 10 and fits, while "| Lado a lado |" is 15 and does not.
- *   * monrules carries no mode and no adaptive-sync field. The 180 Hz and
- *     FreeSync on DP-1 are set at runtime from the autostart hook with
- *     wlr-randr, which works because dwl implements wlr-output-management.
+ *   * monrules carries no mode field -- it does carry an adaptive-sync
+ *     one, added by patches/dwl-adaptive-sync-*.diff. So the 180 Hz on
+ *     DP-1 is set at runtime from the autostart hook with wlr-randr, which
+ *     works because dwl implements wlr-output-management, while VRR is
+ *     declared below. It is declared OFF; see the rule's own comment.
  */
 
 /* Taken from https://github.com/djpohly/dwl/issues/466 */
@@ -192,19 +194,43 @@ static const Translation translations[] = {
 /* The reference desk, declared rather than left to chance:
  *   eDP-1  internal, 1920x1080@60  at 0,0
  *   DP-1   external, 1920x1080@180 at 1920,0
- * Order and position are here; the MODE and adaptive-sync are not, because
- * dwl has no field for them -- see the header of this file. */
+ * Order, position and the adaptive-sync bit are here; the MODE is not,
+ * because dwl has no field for it -- see the header of this file. */
 /* The mode and refresh rate are NOT here: createmon() always takes
  * wlr_output_preferred_mode(), and upstream dwl has no field to override it
  * with. ~/.config/suckless/autostart.sh sets the modes with wlr-randr once
  * the compositor is up, which is the same split the X11 branch had between
- * config.h and xrandr. Adaptive sync is the exception -- wlr-randr 0.5.0
- * has no flag for it, so it is declared here and applied by the patch
- * recorded in patches/dwl-adaptive-sync-*.diff. */
+ * config.h and xrandr. Adaptive sync is declared here and applied by the
+ * patch recorded in patches/dwl-adaptive-sync-*.diff -- not because
+ * wlr-randr cannot set it (0.5.0 does have `--adaptive-sync
+ * enabled|disabled'; the note that it has none was simply wrong), but
+ * because one source for the bit is enough.
+ *
+ * DP-1 asks for a FIXED refresh rate, and that is a measurement rather
+ * than a preference. With vrr 1, this panel (AOC 27G4, FreeSync 48-180)
+ * made wlroots' DRM backend reject page-flips outright:
+ *
+ *     [backend/drm/atomic.c:82] connector DP-1:
+ *     Atomic commit failed: Device or resource busy
+ *
+ * 690 of them in one 50-minute session, in bursts of up to 8 a second,
+ * every one a frame that never reached the panel -- which reads to the eye
+ * as a flickering screen, not as a dropped frame. They need a client that
+ * actually presents: the bursts began six minutes after an Electron
+ * application came up, not at login, and all but one landed on DP-1, the
+ * only output that asked for VRR. Clearing the bit on DP-1 alone, with
+ * that same client still running, took the count to 0 across four minutes
+ * at both 60 and 180.003 Hz (2026-12-13, i915 tigerlake, wlroots 0.20.2,
+ * kernel 6.18.64).
+ *
+ * The patch stays and only the bit is cleared, so
+ * `wlr-randr --output DP-1 --adaptive-sync enabled' still puts it back for
+ * a one-off test -- and the count above is how to tell whether it is back:
+ * `journalctl -b | grep -c "Atomic commit failed"'. */
 static const MonitorRule monrules[] = {
 	/* name     mfact  nmaster scale layout       rotate/reflect              x     y     vrr */
 	{ "eDP-1",  0.55f, 1,      1,    &layouts[0], WL_OUTPUT_TRANSFORM_NORMAL, 0,    0,    0 },
-	{ "DP-1",   0.55f, 1,      1,    &layouts[0], WL_OUTPUT_TRANSFORM_NORMAL, 1920, 0,    1 },
+	{ "DP-1",   0.55f, 1,      1,    &layouts[0], WL_OUTPUT_TRANSFORM_NORMAL, 1920, 0,    0 },
 	/* catch-all for any other output; at least one rule must exist */
 	{ NULL,     0.55f, 1,      1,    &layouts[0], WL_OUTPUT_TRANSFORM_NORMAL, -1,   -1,   0 },
 };

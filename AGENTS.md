@@ -303,8 +303,37 @@ When the host and the template drift, the host is right.
 - **Session state** (monitor MODE, pointer warp) lives in
   `~/.config/suckless/autostart.sh`, never in `nix/`. The POSITION of each
   output and its adaptive-sync bit live in `dwl/config.h`'s monrules
-  instead — `wlr-randr` 0.5.0 has no `--adaptive-sync` flag, and passing
-  one kills the sourced hook outright.
+  instead. The reason given here for years was wrong: `wlr-randr` 0.5.0
+  **does** have `--adaptive-sync enabled|disabled` — it is in `--help`, it
+  applies at runtime, and it does not kill the sourced hook. The bit lives
+  in `config.h` because it has a field there, not because nothing else can
+  set it; the runtime flag is how to A/B it without a rebuild.
+- **Adaptive sync on DP-1 is what a flickering screen looks like, and it is
+  off for that reason.** With `vrr 1`, wlroots' DRM backend rejected
+  page-flips on that connector — `[backend/drm/atomic.c:82] connector
+  DP-1: Atomic commit failed: Device or resource busy`, 690 in one
+  50-minute session, bursts up to 8/s, every one a frame that never
+  reached the panel. It presents as flicker, not as a dropped frame, and
+  `nix flake check` cannot see it: it needs real hardware and a client
+  that actually presents, so the bursts began six minutes after an
+  Electron application came up rather than at login. All but one landed on
+  DP-1, the only output asking for VRR; clearing the bit with that client
+  still running took the count to 0 over four minutes at both 60 and
+  180.003 Hz. `journalctl -b | grep -c "Atomic commit failed"` is the
+  measurement — start there when the desk flickers, and re-enable with
+  `wlr-randr --output DP-1 --adaptive-sync enabled` to confirm a
+  suspicion costs one command and no rebuild.
+- **A mode set by the hook does not stay set, and nothing says so.** DP-1
+  was found at its preferred 60 Hz rather than the declared 180.003 with
+  no journal line at all — the hook's own failure branch never fired, so
+  the `wlr-randr` call had not failed, and the `^DP-1 ` guard cannot be
+  the cause either, because `wlr_backend_start()` enumerates the outputs
+  and the layout advertises them before dwl forks the `-s` hook
+  (`dwl.c:2750` against `:2754`). `requestmonstate()` (`dwl.c:2704`)
+  commits whatever state the DRM backend asks for, mode included, which a
+  monitor that sleeps or retrains its link is enough to trigger. The
+  mechanism is **not pinned down**; the hook now verifies the rate it
+  asked for and complains, which makes it loud rather than fixed.
 - **The parity rule is narrower on this branch.** On `nixos` it reads: keep
   `st/config.h`, `dmenu/config.h`, `dunst/dunstrc` and
   `fcitx5/{profile,config}` byte-identical with `origin/artix`. Here only

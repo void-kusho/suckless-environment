@@ -256,8 +256,8 @@ let
     # It runs HERE, not in the launcher, and that is a real difference from
     # the X11 branch: the hook drives wlr-randr, which is a Wayland client
     # and needs the compositor that dwl/config.h cannot configure. config.h
-    # declares the monitor order and position; it has no field for a mode
-    # or for adaptive-sync.
+    # declares the monitor order, position and the adaptive-sync bit; it
+    # has no field for a mode.
     if [ -f "$HOME/.config/suckless/autostart.sh" ]; then
       . "$HOME/.config/suckless/autostart.sh"
     fi

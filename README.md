@@ -486,8 +486,8 @@ the AOC offers and what the session takes:
 
 | The monitor offers | dwl uses | Where |
 |---|---|---|
-| 1920×1080 at 180 Hz | yes, always | `autostart.sh` |
-| Adaptive-Sync 48–180 Hz | **only with DP-1 as the sole output** | `vrr on` |
+| 1920×1080 at 180 Hz | yes — but verify it; it has been found at 60 | `autostart.sh` |
+| Adaptive-Sync 48–180 Hz | **no — off on purpose, it dropped frames** | `dwl/config.h`, `vrr on` |
 | 10 bits per colour | the link may negotiate 10 bpc; wlroots composites at 8 | — |
 | HDR10 | not yet — wlroots 0.20 has no HDR path | — |
 
@@ -502,26 +502,50 @@ its own render pass and its own presentation clock, so the panel runs at
 trade-off goes with it — there is no global tear-free guarantee to lose,
 because every surface is presented per-output and already tear-free.
 
-**Adaptive sync still wants a single output, for a new reason.** On X11 the
-cause was Present: it page-flips a window only when it covers the whole
-root, so with the panel lit the root was 3840×1080, a window filling DP-1
-was blitted rather than flipped, and `VRR_ENABLED` stayed 0 whatever the
-driver had been told. Wayland deletes that mechanism entirely — and the
-conclusion survives it. wlroots drives a variable rate for an output only
-while that output alone is presenting. Same rule, different machinery,
-which is why the `vrr` switch outlived the migration:
+**Adaptive sync is off, and that is the finding.** This section used to
+say it merely wanted a single output. On X11 that was true and the cause
+was Present: it page-flips a window only when it covers the whole root, so
+with the panel lit the root was 3840×1080, a window filling DP-1 was
+blitted rather than flipped, and `VRR_ENABLED` stayed 0 whatever the driver
+had been told. Wayland deletes that mechanism, and the conclusion was
+carried across by analogy without being measured. It is wrong twice over.
+
+With both monitors lit, `wlr-randr` reports `Adaptive Sync: enabled` on
+DP-1 — it engages with two outputs. And when it engages, this panel drops
+frames: wlroots' DRM backend starts refusing page-flips with
 
 ```
-vrr on      eDP-1 off; DP-1 alone presents, so wlroots lets the CRTC vary
-vrr off     both monitors again, from autostart.sh
-vrr         which of the two
+[backend/drm/atomic.c:82] connector DP-1:
+Atomic commit failed: Device or resource busy
 ```
 
-Asking for adaptive sync is **one bit in `dwl/config.h`'s monrules**, added
-by `dwl-adaptive-sync-*.diff`: upstream dwl has no field for it and
-`wlr-randr` 0.5.0 has no flag for it. The patch requests the mode and then
-tests it with `wlr_output_test_state()`, so an output that cannot do VRR
-comes up at a fixed rate instead of coming up blank.
+690 of them in one 50-minute session, bursts of up to 8 a second, each one
+a frame that never reached the glass. It does not look like a dropped
+frame; it looks like the screen flickering. It needs a client that actually
+presents — the bursts began six minutes after an Electron application came
+up, not at login — and all but one landed on DP-1, the only output asking
+for VRR. Clearing the bit with that client still running took the count to
+zero over four minutes, at 60 Hz and at 180.003 Hz alike.
+
+So the bit in `dwl/config.h`'s monrules — **one field, added by
+`dwl-adaptive-sync-*.diff`**, because upstream dwl has none — is `0` for
+DP-1. The patch requests the mode and then tests it with
+`wlr_output_test_state()`, so an output that cannot do VRR comes up at a
+fixed rate instead of coming up blank.
+
+`wlr-randr` 0.5.0 **does** have `--adaptive-sync enabled|disabled`, whatever
+this file said before, so turning it back on costs one command and no
+rebuild. That is what `vrr` now does:
+
+```
+vrr on      eDP-1 off, adaptive sync on for DP-1 (expect dropped frames)
+vrr off     adaptive sync off, both monitors again, from autostart.sh
+vrr         what is actually set, read back rather than inferred
+```
+
+Blanking eDP-1 is kept because it is the state you want a game in, not
+because it gates anything. If the desk ever flickers again,
+`journalctl -b | grep -c "Atomic commit failed"` is the measurement.
 
 dwl moves the panel's windows to DP-1 when it goes away and leaves them
 there when it comes back — park what you want to keep on DP-1 first.

@@ -14,7 +14,7 @@
 
 # --- Monitors (reference layout) ---
 #   eDP-1 1920x1080@59.997  at 0,0     (internal, its only mode)
-#   DP-1  1920x1080@180.003 at 1920,0  (external, with adaptive sync)
+#   DP-1  1920x1080@180.003 at 1920,0  (external, FIXED refresh: see below)
 #
 # dwl/config.h declares the POSITION of each output (its monrules carry
 # x/y) and, through patches/dwl-adaptive-sync-*.diff, whether the output
@@ -23,11 +23,13 @@
 # are set here, which is the same division of labour the X11 branch had
 # between config.h and xrandr.
 #
-# Adaptive sync is deliberately NOT set here: wlr-randr 0.5.0 has no flag
-# for it at all. Passing --adaptive-sync makes wlr-randr exit on an
-# unrecognised option, and because this file is sourced the whole hook dies
-# with it — the monitors would be left at their preferred modes and the
-# pointer would never move. That is why it lives in config.h.
+# Adaptive sync is NOT set here, but the reason recorded for years was
+# wrong: wlr-randr 0.5.0 — this very version — does have
+# `--adaptive-sync enabled|disabled', and passing it neither errors nor
+# kills the sourced hook. It stays out of this file because the bit has a
+# field in dwl/config.h's monrules, and one source for it is enough. That
+# field is now 0 on DP-1: adaptive sync is what made the screen flicker.
+# The measurement is in config.h, next to the rule.
 #
 # The guard keeps the internal panel intact on laptop-only sessions, when
 # no DP-1 cable is attached.
@@ -57,6 +59,28 @@ if wlr-randr | grep -q '^DP-1 '; then
     echo "autostart: monitor layout failed; outputs left at preferred modes" >&2
   fi
 
+  # Then check what actually took, because a success above is not proof.
+  # On 2026-12-13 DP-1 was found at its preferred 60 Hz with NOTHING in the
+  # journal: the branch above never fired, so the command had not failed.
+  # The guard cannot be the cause either — wlr_backend_start() enumerates
+  # the outputs and the layout advertises them BEFORE dwl forks this hook
+  # (dwl.c:2750 against :2754), so DP-1 is always listed by the time the
+  # guard runs. What can still undo the mode afterwards is
+  # requestmonstate() (dwl.c:2704), which commits whatever state the DRM
+  # backend asks for, mode included, and a monitor that sleeps or retrains
+  # its link is enough to ask. The mechanism is NOT pinned down, so this
+  # cannot hold the rate; it only makes a wrong one loud instead of
+  # silent. Read the refresh of DP-1's current mode out of its own block:
+  # `(preferred, current)' has to match as well as `(current)', which is
+  # why the pattern is `current)' and not `(current)'.
+  dp1_hz=$(wlr-randr | awk '
+    /^DP-1 /                 { in_dp1 = 1; next }
+    /^[^[:space:]]/          { in_dp1 = 0 }
+    in_dp1 && /current\)/    { print $3; exit }')
+  if [ "$dp1_hz" != "180.003006" ]; then
+    echo "autostart: DP-1 is at ${dp1_hz:-unknown} Hz, not 180.003006" >&2
+  fi
+
   # Pointer onto the right-hand monitor, so dwl selects it at startup:
   # run() picks selmon with xytomon(cursor->x, cursor->y) (dwl.c:2639).
   #
@@ -71,9 +95,12 @@ if wlr-randr | grep -q '^DP-1 '; then
   wlrctl pointer move 5000 0
 fi
 
-# Adaptive sync, honestly: config.h asks for it on DP-1, and wlroots grants
-# it only while that output alone is presenting. With both monitors lit,
-# DP-1 runs a fixed 180 Hz — the same single-CRTC limitation the X11 branch
-# recorded for `vrr on'. The declaration is still correct; it simply does
-# nothing until eDP-1 is off, which ./default.nix's `monitor' script is
-# for.
+# Adaptive sync, honestly, take two. This file used to claim that wlroots
+# grants VRR only while DP-1 alone presents, so that with both monitors lit
+# the declaration did nothing and DP-1 ran a fixed 180 Hz — the X11
+# branch's single-CRTC limitation, carried over by analogy. That is not
+# what happens. With BOTH outputs lit, `wlr-randr' reported
+# `Adaptive Sync: enabled' on DP-1 and the compositor spent the session
+# failing page-flips on it, which is the opposite of inert. The analogy was
+# never measured on this branch; it is dropped, and the bit is off in
+# config.h.
