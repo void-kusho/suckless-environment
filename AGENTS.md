@@ -393,6 +393,29 @@ When the host and the template drift, the host is right.
   included. Four menu lines for two generations is a different thing and
   not a fault: that is the `japanese` specialisation, which systemd-boot
   writes one entry of per specialisation per generation.
+- **A profile nothing writes is invisible to "keep the newest two".**
+  `nix-env --delete-generations +2` keeps the two newest, so a profile
+  holding exactly ONE generation loses nothing, ever. home-manager enters
+  this host as a NixOS module: it activates a generation that is part of
+  the system closure and never takes the `hmDriverVersion < 1` branch of
+  its own activation script, the one that would write
+  `~/.local/state/nix/profiles/home-manager`. That profile therefore stood
+  untouched at `home-manager-1-link` from 2026-09-05 — installation day —
+  while `housekeeping.sh` dutifully trimmed a history that did not exist.
+  It is removed outright now, for as long as the unit
+  `/etc/systemd/system/home-manager-$(id -un).service` exists. The root
+  that must survive is the module's own,
+  `~/.local/state/home-manager/gcroots/current-home`, rewritten at every
+  activation. A gcroot is a gcroot whether or not anything reads it: find
+  a dead one by its DATE, not by whether it has generations to spare.
+- **Closure size is not additive, and summing it overstates by an order of
+  magnitude.** `nix path-info -S` prints the size of a path's ENTIRE
+  closure. Summed over the 205 store paths that profile held and nothing
+  else referenced, it reported 8.2G — every shared dependency counted once
+  per path that reaches it. The real cost was 545M, the sum of those
+  paths' nar sizes. What a root costs is the nar sizes of the paths
+  nothing else references, and that set is found with `comm -23` against
+  `nix-store -qR` of the live roots — not with `-S` and addition.
 - **Ly remembers the session; it does not read `defaultSession`.** The
   nixpkgs Ly module passes that option on only as `auto_login_session`,
   under `optionalAttrs dmcfg.autoLogin.enable`, so with autologin off the

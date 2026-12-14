@@ -3,7 +3,9 @@
 # Every path below is either a cache, which XDG says may be deleted at any
 # moment and which the application that owns it has to cope with losing, or
 # an entry in the freedesktop trash that has sat there long enough. No
-# configuration, no profile, no document, no source tree is touched. The
+# configuration, no document, no source tree is touched. ONE profile is --
+# the standalone home-manager profile, which on this host nothing writes
+# and nothing reads; the comment at the bottom says how that is known. The
 # timer in home.nix runs this every three days; running it by hand at any
 # moment is equally safe.
 #
@@ -174,17 +176,58 @@ fi
 #
 # The policy is the system's: keep the current one and one rollback.
 #
-#   home-manager  the profile `home-manager switch' writes. On this host
-#                 home-manager enters as a NixOS module, so the live
-#                 generation is part of the system closure anyway and what
-#                 is pruned here is only the history.
+#   home-manager  the profile `home-manager switch' writes -- and on this
+#                 host, a corpse. See below.
 #   nix profile   `nix profile install'. nix-env cannot prune this one --
 #                 it refuses a profile written by `nix profile' -- so it
 #                 has its own verb, and `wipe-history' always keeps the
 #                 current generation whatever the period says.
-hm=$HOME/.local/state/nix/profiles/home-manager
-if [ -L "$hm" ]; then
-  nix-env --profile "$hm" --delete-generations +2 >/dev/null 2>&1 \
+#
+# Trimming the home-manager profile's HISTORY, which is what this did
+# until 2026-12-14, was treating it as a profile in use. It is not one.
+# Home-manager enters this host as a NixOS module: the unit
+# /etc/systemd/system/home-manager-$USER.service activates a generation
+# that is part of the SYSTEM closure, and the activation script's own
+# `nix-env --profile ... --set' sits behind `if (( $hmDriverVersion < 1 ))',
+# a branch the module does not take. Nothing has written that profile
+# since the machine was installed.
+#
+# `--delete-generations +2' could never notice: it keeps the two newest,
+# and a profile holding exactly one generation loses none of them.
+# Measured 2026-12-14 -- the link was still home-manager-1-link from
+# 2026-09-05, installation day, and 205 of the 207 store paths under it
+# were referenced by NEITHER live system generation: 545M, by the sum of
+# their nar sizes. Three months of a closure nothing could reach and
+# nothing would collect, because a gcroot is a gcroot whether or not
+# anything reads it.
+#
+# That figure is a nar sum and not a `nix path-info -S' sum for a reason:
+# -S prints CLOSURE size, which is not additive. Added up over the same
+# 205 paths it reports 8.2G -- every shared dependency counted once per
+# path that reaches it. Measure what a root really costs by the nar sizes
+# of the paths nothing else references.
+#
+# So while that unit exists the profile is dead by construction and all of
+# it goes, current generation included. The store is freed by nix-prune on
+# the system side, which collects once these roots are gone. If this host
+# ever drops the module, the unit goes with it and the `elif' trims
+# history as before. A standalone `home-manager switch' run anyway, on top
+# of the module, would also be swept -- correctly: the module relinks
+# $HOME at every activation, so that generation would not survive the next
+# boot either.
+# What must NOT be swept, and is not: the module keeps its own gcroot at
+# ~/.local/state/home-manager/gcroots/current-home, rewritten at every
+# activation and pointing at the generation actually in use. Nothing below
+# goes near it, and both live system generations reference that path
+# anyway.
+hmdir=$HOME/.local/state/nix/profiles
+if [ -e "/etc/systemd/system/home-manager-$(id -un).service" ]; then
+  if [ -L "$hmdir/home-manager" ]; then
+    rm -f "$hmdir"/home-manager "$hmdir"/home-manager-*-link
+    echo "nix: standalone home-manager profile removed, the NixOS module owns it"
+  fi
+elif [ -L "$hmdir/home-manager" ]; then
+  nix-env --profile "$hmdir/home-manager" --delete-generations +2 >/dev/null 2>&1 \
     && echo "nix: home-manager history trimmed to one rollback"
 fi
 
