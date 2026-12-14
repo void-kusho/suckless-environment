@@ -827,9 +827,16 @@ MODKEY is **Super**.
 | `Super+0` / `Super+Shift+0` | view / tag all |
 | `Super+,` `Super+.` | focus the monitor left / right (`Shift` sends) |
 | `Super+Tab` | last tag |
-| `Print` | `grim -g "$(slurp)"` to the clipboard |
+| `Print` | screenshot a region (`Shift` every output, `Ctrl` one output) |
 | `Ctrl+Alt+Delete` | session menu (lock / logout / reboot / shutdown) |
 | `Super+Shift+q` | quit dwl |
+
+**A screenshot is saved as well as copied.** Every mode writes a dated PNG
+to `~/Pictures/screenshots` *and* puts it on the clipboard as `image/png`,
+then says so through dunst with the capture itself as the notification's
+icon. Cancelling the selection with `Escape` writes nothing and leaves the
+clipboard exactly as it was. `screenshot region|output|screen` is the same
+command by hand.
 
 **A window joins the layout next to the master, never in it** — both when it
 opens and when `Super+Shift+,`/`.` sends it to another monitor. Whatever is

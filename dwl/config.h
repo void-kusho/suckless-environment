@@ -338,9 +338,26 @@ static const Key keys[] = {
 	{ MODKEY,                    XKB_KEY_e,           spawn,            SHCMD("thunar") },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_b,           spawn,            SHCMD("brave") },
 
-	/* Screenshot. flameshot is X11-only; grim+slurp is the Wayland pair,
-	 * and wl-copy puts the result on the clipboard the way flameshot did. */
-	{ 0,                         XKB_KEY_Print,       spawn,            SHCMD("grim -g \"$(slurp)\" - | wl-copy") },
+	/*
+	 * Screenshot. flameshot is X11-only; grim+slurp is the Wayland pair
+	 * that replaced it, behind `screenshot' (nix/module.nix), which writes
+	 * a dated PNG, copies it, and says so through dunst.
+	 *
+	 * This used to be one SHCMD -- `grim -g "$(slurp)" - | wl-copy' -- and
+	 * it had to go. Cancelling the selection made slurp print nothing and
+	 * exit non-zero, grim then failed with "invalid geometry" and wrote
+	 * zero bytes, and wl-copy published those zero bytes: pressing Print
+	 * and changing your mind WIPED the clipboard. Nothing was ever saved
+	 * to a file either, and neither success nor failure said anything.
+	 *
+	 * Shift and Print: dwl 0.9's keypress() tests both the unshifted and
+	 * the shifted keysym of a keycode, so XKB_KEY_Print is the right
+	 * binding for the shifted form too -- the same reason Super+Shift+,
+	 * is bound as XKB_KEY_comma and not XKB_KEY_less.
+	 */
+	{ 0,                         XKB_KEY_Print,       spawn,            SHCMD("screenshot region") },
+	{ WLR_MODIFIER_SHIFT,        XKB_KEY_Print,       spawn,            SHCMD("screenshot screen") },
+	{ WLR_MODIFIER_CTRL,         XKB_KEY_Print,       spawn,            SHCMD("screenshot output") },
 
 	/* media keys */
 	{ 0, XKB_KEY_XF86MonBrightnessUp,   spawn, {.v = brightnessup} },

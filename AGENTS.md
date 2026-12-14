@@ -243,6 +243,54 @@ When the host and the template drift, the host is right.
   over the centre of the output, which is where the emblem is: unblurred,
   that is a white ring at 1.00:1.
 
+- **A crosshair and nothing else is slurp dying, not slurp drawing.** Print
+  opened a selection that had no dim and no rectangle, and the reason is
+  that slurp 1.5.0 **segfaults** before it paints: it builds its XKB state
+  in `keyboard_handle_keymap()` and checks nothing, `xkb_state_new()`
+  passes a NULL keymap straight through, and both keyboard handlers
+  dereference that state unguarded. dwl delivers `wl_keyboard.enter` and
+  `.modifiers` on a keyboard it has not yet sent a keymap to -- wlroots'
+  behaviour when the seat has no active keyboard as the client binds -- and
+  the first modifiers event reads through NULL. Measured: SIGSEGV in
+  `xkb_state_update_mask`, `rdi = 0x0` on `mov (%rdi),%eax` in the core,
+  9 runs in 10. It is a RACE, so once in ten the dim reaches the screen
+  first, and it vanishes under both `gdb` and `WAYLAND_DEBUG=1`, which are
+  slow enough that the keymap always wins -- so the two tools you would
+  reach for first both say the bug is not there. `nix/patches/` carries the
+  fix and `coredumpctl info slurp` is how it was found; when a Wayland
+  client "does nothing", check whether it is still alive before looking at
+  what it drew (`pgrep -x`, exit 139, `coredumpctl list`).
+- **A screenshot that only reaches the clipboard loses it on cancel.** The
+  binding was `grim -g "$(slurp)" - | wl-copy`, and pressing Print then
+  Escape WIPED the clipboard: slurp prints nothing and exits non-zero,
+  `grim -g ""` then fails with `invalid geometry` and writes zero bytes,
+  and wl-copy publishes those zero bytes as an empty `text/plain`
+  selection. Measured both ways against a sentinel string -- the old
+  pipeline left `[]`, the `screenshot` script leaves the sentinel. It also
+  saved nothing (flameshot, which it replaced on the X11 branches, wrote
+  files) and said nothing, so a failed grab and a good one looked alike.
+  `screenshot` in `nix/module.nix` is region/output/screen, a dated PNG in
+  `~/Pictures/screenshots` AND the clipboard, and a dunst notification with
+  `-i "$file"` so the shot is confirmed by looking at it. `wl-copy
+  --type image/png` is explicit: wl-copy infers the type through
+  `xdg-mime`, which nothing here depends on, and an inferred type would
+  silently become `text/plain`.
+- **slurp has four colour slots and the defaults suit no desktop here.**
+  Same trap as the bemenu prompt, one tool over: stock slurp washes the
+  screen in 25 % WHITE, which on a field that is 59.6 % `#151515` inverts
+  the desktop for as long as the selection lasts. `render.c` paints under
+  `CAIRO_OPERATOR_SOURCE` throughout, so every colour REPLACES what is
+  under it -- which is what makes `-s 00000000` a hole rather than a tint
+  -- and `-d`'s dimensions text is drawn in `colors.border`, so `-c` is two
+  things and there is no fifth slot. The dim is `#151515` at 65 %: measured
+  on this desk the brightest pixel, 255, comes through at 102, 3.18:1
+  against the field.
+  Driving a selection to check it is harder than it looks: `wlrctl pointer`
+  has only `click`, `move` and `scroll`, with no press/release, so a drag
+  cannot be synthesised that way, and `-r` restricts a drag rather than
+  highlighting a box under the pointer. The dim and the full-screen fill
+  are measurable without one (`grim -o`, then compare means against a
+  no-slurp reference); the border is not.
 - **`pgrep -x` cannot see a wrapped package, and `pgrep -f` sees too much.**
   `dmenu-session` guarded against a duplicate lock with
   `pgrep -x swaylock`, which could never match: nixpkgs wraps swaylock, so

@@ -187,6 +187,144 @@ let
       "$@"
   '';
 
+  # slurp, with the crash taken out of it.
+  #
+  # Stock slurp 1.5.0 segfaults on this desktop before it can paint. It
+  # builds its XKB state in keyboard_handle_keymap() and checks nothing --
+  # xkb_state_new() passes a NULL keymap straight through -- while both of
+  # its keyboard handlers dereference that state unguarded. dwl delivers
+  # wl_keyboard.enter and .modifiers on a keyboard it has not yet sent a
+  # keymap to, which is wlroots' behaviour when the seat has no active
+  # keyboard as the client binds, and the first modifiers event then reads
+  # through NULL.
+  #
+  # Measured, not inferred: SIGSEGV in xkb_state_update_mask with rdi = 0,
+  # 9 runs in 10. It is a race, so once in ten the dim reaches the screen
+  # first, and it disappears entirely under gdb and WAYLAND_DEBUG=1 -- both
+  # slow enough that the keymap always wins. On screen it reads as a
+  # crosshair and nothing else: no dim, no selection box, and an empty
+  # geometry handed to grim. See nix/patches/ for the whole account.
+  #
+  # Installed AS `slurp', with pkgs.slurp left out of systemPackages, for
+  # the same reason swaylock-themed is: two packages carrying one bin/ name
+  # collide.
+  slurp-fixed = pkgs.slurp.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./patches/slurp-xkb-null-20261214-1.5.0.diff ];
+  });
+
+  # slurp's palette, and all four of it.
+  #
+  # slurp has exactly four colour slots -- background, selection, border
+  # and the option box (render.c draws nothing else) -- and every one is
+  # set here, the rule the bemenu shim and the swaylock wrapper already
+  # follow: a slot left alone keeps a colour that belongs to no palette on
+  # this desktop. Stock slurp washes the whole screen in 25 % WHITE, which
+  # on a field that is 59.6 % #151515 inverts the desktop for as long as
+  # the selection lasts.
+  #
+  # render() paints under CAIRO_OPERATOR_SOURCE throughout, so each of
+  # these REPLACES what is under it rather than blending with it -- which
+  # is what makes -s 00000000 a hole rather than a tint.
+  #
+  #   -b  the field at 65 %. Measured on this desk: the brightest pixel on
+  #       screen, 255, comes through the dim at 102, which is 3.18:1
+  #       against the field -- the rest of the screen stays legible enough
+  #       to aim at instead of going black. (0.35*255 + 0.65*21 = 102.9.)
+  #   -s  fully transparent, so the selection shows exactly the pixels grim
+  #       is about to capture, untouched.
+  #   -c  the emblem. The border is the one thing that has to be found at a
+  #       glance, and #ffffff is this palette's brightest value. It is also
+  #       the colour of the -d dimensions text: render.c draws that with
+  #       colors.border too, so there is no fifth slot hiding behind it.
+  #   -B  the option box, drawn only under -r, which nothing here passes.
+  #       Themed anyway so it cannot turn up in slurp's own colours.
+  #   -w  2, slurp's own default, stated rather than inherited.
+  slurpArgs = [
+    "-b 151515a6"
+    "-s 00000000"
+    "-c ffffffff"
+    "-B 151515a6"
+    "-w 2"
+    "-F 'Iosevka Nerd Font'"
+    "-d"
+  ];
+
+  # Print, Shift+Print and Ctrl+Print, in one script.
+  #
+  # It replaces `grim -g "$(slurp)" - | wl-copy', which had three faults
+  # beyond slurp's crash, all of them measured on the live session:
+  #
+  #   * Cancelling DESTROYED the clipboard. Escape makes slurp print
+  #     nothing and exit non-zero; `grim -g ""' then fails with "invalid
+  #     geometry" and writes zero bytes, and wl-copy publishes those zero
+  #     bytes as an empty text/plain selection. Whatever had been copied
+  #     was gone, silently. Here the geometry is taken first and checked,
+  #     and a cancel exits 0 having touched nothing.
+  #   * Nothing was ever saved. flameshot, which this replaced on the X11
+  #     branches, wrote files; the clipboard holds one image and loses it
+  #     at logout. A dated PNG is written as well as copied.
+  #   * Nothing was ever said. A failed grab and a successful one looked
+  #     identical. dunst is already running for battery and brightness.
+  #
+  # The notification carries -i "$file", so dunst draws the capture itself
+  # as the icon: the shot is confirmed by looking at it, not by reading a
+  # path. The replace-id follows the convention the C utilities use -- two
+  # shots in a row update one notification instead of stacking.
+  screenshot = pkgs.writeShellScriptBin "screenshot" ''
+    set -u
+
+    dir="''${XDG_PICTURES_DIR:-$HOME/Pictures}/screenshots"
+    file="$dir/$(${pkgs.coreutils}/bin/date +%Y-%m-%d_%H-%M-%S).png"
+
+    # 9005 continues the series the C utilities keep: dmenu-cpupower is
+    # 9003, dmenu-locale 9004, brightness-notify 9101. Two shots in a row
+    # update one notification instead of stacking.
+    notify() { ${pkgs.libnotify}/bin/notify-send -r 9005 "$@"; }
+
+    case "''${1-region}" in
+    region)
+      # No quotes lost here: slurp prints one line, `x,y wxh', and grim
+      # wants it as a single -g argument.
+      geom=$(${slurp-fixed}/bin/slurp ${lib.concatStringsSep " " slurpArgs}) || exit 0
+      [ -n "$geom" ] || exit 0
+      set -- -g "$geom"
+      ;;
+    output)
+      geom=$(${slurp-fixed}/bin/slurp -o ${lib.concatStringsSep " " slurpArgs}) || exit 0
+      [ -n "$geom" ] || exit 0
+      set -- -g "$geom"
+      ;;
+    screen)
+      # grim with no -g and no -o captures every output into one image --
+      # 3840x1080 on this desk, the two 1920x1080 panels side by side.
+      set --
+      ;;
+    *)
+      echo "usage: screenshot [region|output|screen]" >&2
+      exit 2
+      ;;
+    esac
+
+    if ! ${pkgs.coreutils}/bin/mkdir -p "$dir"; then
+      notify -u critical "Screenshot failed" "cannot create $dir"
+      exit 1
+    fi
+
+    if ! ${pkgs.grim}/bin/grim "$@" "$file"; then
+      ${pkgs.coreutils}/bin/rm -f "$file"
+      notify -u critical "Screenshot failed" "grim could not capture"
+      exit 1
+    fi
+
+    # --type is explicit on purpose. wl-copy infers a MIME type by handing
+    # the data to xdg-mime, and xdg-utils is not a dependency of anything
+    # here -- the day it leaves the closure, an inferred type silently
+    # becomes text/plain and every paste gets PNG bytes as text.
+    ${pkgs.wl-clipboard}/bin/wl-copy --type image/png < "$file"
+
+    notify -i "$file" "Screenshot" "$file"
+  '';
+
   # What runs INSIDE the session, once the compositor is up.
   #
   # This is a separate script and not a few lines of the launcher because
@@ -507,10 +645,17 @@ in
         # session daemons & helpers referenced above or by keybinds
         dunst # notifications (battery/brightness alerts)
         lxsession # provides lxpolkit, the polkit authentication agent
-        # Screenshot: Print is bound to `grim -g "$(slurp)"' in
-        # dwl/config.h. flameshot is an X11/Qt application and is gone.
+        # Screenshot. flameshot is an X11/Qt application and is gone;
+        # grim+slurp is the Wayland pair that replaced it, and `screenshot'
+        # above is what dwl/config.h actually binds Print to -- the three
+        # modes, the dated file, the clipboard and the notification.
+        #
+        # pkgs.slurp is NOT here: slurp-fixed carries its name, and the
+        # patch that stops it segfaulting with it. grim is, because it is
+        # useful by hand and has nothing wrong with it.
         grim
-        slurp
+        slurp-fixed
+        screenshot
         swaybg # wallpaper (a layer-shell surface, held by the daemon)
         swayidle # idle timer
         # The lock screen dmenu-session and swayidle spawn, as `swaylock'.
