@@ -372,6 +372,27 @@ When the host and the template drift, the host is right.
   `dwm-locale-*.diff` and `slstatus-locale-*.diff`. The second is one
   line — `setlocale(LC_ALL, "")` — and without it `%x` is frozen at the C
   locale's `12/09/26` whatever the session exports.
+- **`built on` in the boot menu is not a build date.** systemd-boot's
+  builder takes it from the generation's STORE PATH —
+  `system_dir(...).stat().st_ctime`, `systemd-boot-builder.py:211` — and
+  ctime is the last time an inode's METADATA changed, not the time
+  anything was built. `nix.optimise` hard-links identical files across the
+  store, which changes the link count of files inside every generation and
+  bumps exactly that field. Measured 2026-12-14: nix-optimise ran at
+  08:39, nix-prune rewrote the entries at 08:40, and generation 65
+  (switched on the 13th) and generation 64 (switched on the 11th) then
+  BOTH read `built on 2026-12-14` — a weekly optimise flattens the whole
+  menu onto the single date none of them was built on. The generation
+  SYMLINK does carry the real moment: the switch creates
+  `/nix/var/nix/profiles/system-65-link`, nothing rewrites it afterwards,
+  and `stat` without `-L` reads the link rather than its target.
+  `boot.loader.systemd-boot.extraInstallCommands` in
+  `hosts/nixos-btw/default.nix` re-stamps every entry from it once the
+  builder has written the directory, on every activation that installs the
+  loader — the `switch-to-configuration boot` at the end of nix-prune
+  included. Four menu lines for two generations is a different thing and
+  not a fault: that is the `japanese` specialisation, which systemd-boot
+  writes one entry of per specialisation per generation.
 - **Ly remembers the session; it does not read `defaultSession`.** The
   nixpkgs Ly module passes that option on only as `auto_login_session`,
   under `optionalAttrs dmcfg.autoLogin.enable`, so with autologin off the

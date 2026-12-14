@@ -68,6 +68,48 @@
   # by hand, removes it -- `sudo efibootmgr -b 0000 -B'.
   boot.loader.systemd-boot.configurationLimit = 2;
 
+  # The date in that menu is not a build date, and within a week it is not
+  # even close. The builder reads it from the generation's STORE PATH --
+  # `system_dir(...).stat().st_ctime', systemd-boot-builder.py:211 -- and
+  # ctime is the last time an inode's METADATA changed, not the time
+  # anything was built. `nix.optimise' below hard-links identical files
+  # across the store, which changes the link count of files inside every
+  # generation and bumps exactly that field.
+  #
+  # Measured on 2026-12-14: nix-optimise ran at 08:39, nix-prune rewrote
+  # the entries at 08:40, and generation 65 (switched on the 13th) and
+  # generation 64 (switched on the 11th) then BOTH read `built on
+  # 2026-12-14'. A weekly optimise flattens the whole menu onto one date,
+  # and it is the single date on which none of them was built.
+  #
+  # The generation SYMLINK does carry the real moment: the switch creates
+  # /nix/var/nix/profiles/system-65-link and nothing rewrites it
+  # afterwards, and `stat' without `-L' reads the link itself rather than
+  # its target, so optimising the store cannot reach it. This rewrites the
+  # stamp from that link after the builder has written the directory. It
+  # runs on every activation that installs the loader -- the
+  # `switch-to-configuration boot' at the end of nix-prune included -- so
+  # the repair lands in the same minute as the damage.
+  boot.loader.systemd-boot.extraInstallCommands = ''
+    for entry in ${config.boot.loader.efi.efiSysMountPoint}/loader/entries/nixos-generation-*.conf; do
+      [ -e "$entry" ] || continue
+
+      # nixos-generation-65.conf and
+      # nixos-generation-65-specialisation-japanese.conf are one
+      # generation, so the cut stops at the first `-' or `.' either way.
+      gen=''${entry##*/nixos-generation-}
+      gen=''${gen%%[-.]*}
+
+      link=/nix/var/nix/profiles/system-$gen-link
+      [ -L "$link" ] || continue
+
+      built=$(${pkgs.coreutils}/bin/date \
+        -d "@$(${pkgs.coreutils}/bin/stat -c %Y "$link")" +%F)
+      ${pkgs.gnused}/bin/sed -i \
+        "/^version /s/built on [0-9-]\{10\}/built on $built/" "$entry"
+    done
+  '';
+
   # ------------------------------------------------------------------
   # Identity.
   # ------------------------------------------------------------------
