@@ -643,12 +643,34 @@ let
   # counterpart here -- st needed one only because upstream has none.
 
   # Doom Emacs: $DOOMDIR is read-only configuration, and Doom honours the
-  # environment variable, so it can point straight into the store -- no seed
-  # copy, no first-run hook, nothing to drift. Doom's mutable state lives in
-  # ~/.config/emacs and ~/.local/share/doom, both untouched by this.
+  # environment variable, so it can live in the store -- no seed copy and no
+  # first-run hook. Doom's mutable state lives in ~/.config/emacs and
+  # ~/.local/share/doom, both untouched by this.
   #
   # The framework itself stays a git checkout (`doom install'); pinning it
   # here would mean vendoring Doom, which is not this repository's job.
+  #
+  # **$DOOMDIR is /etc/doom and NOT the store path, because `doom sync' BAKES
+  # it.** The generated profile init carries the resolved directory as an
+  # absolute path, in `.local/etc/@/init.d/20-user.init.el' and in the
+  # `init.<version>.el' built from it -- the `doom-load' of init.el and the
+  # `:user' module's root both. Pointed at /nix/store/<hash>-doom-config that
+  # is a snapshot of the config as it stood at the last sync, and it fails in
+  # two stages: an edit to doom/*.el builds a new derivation that the running
+  # Emacs never reads, and the breakage only ARRIVES later, when nix-prune
+  # collects the old path and Doom greets the next start with `Cannot open
+  # load file ... /doom-config/config'. Measured 2026-12-14: config.el was
+  # edited on the 11th at 14:18 (ad65f13, the palette), the last sync was that
+  # same day at 14:04, and Doom had been loading the previous greys for three
+  # days before the path went away.
+  #
+  # /etc/doom is a symlink NixOS rewrites on every activation, and Doom
+  # expands $DOOMDIR with `expand-file-name' rather than `file-truename'
+  # (`doom.el:169'), so what gets baked is the stable path. Verified by
+  # syncing against a symlink to the store and grepping the generated init:
+  # the store hash appears zero times and the symlink once. Adding or
+  # removing a MODULE in init.el still needs a `doom sync' -- the module
+  # table is generated -- but editing config.el does not.
   doomDir = pkgs.runCommand "doom-config" { } ''
     mkdir -p $out
     install ${../doom/init.el} $out/init.el
@@ -1124,8 +1146,13 @@ in
     # running daemon and falls back to a fresh emacs when there is none.
     environment.variables = {
       EDITOR = lib.mkForce "emacsclient -a emacs";
-      DOOMDIR = "${doomDir}";
+      DOOMDIR = "/etc/doom";
     };
+
+    # The directory that name points at. A symlink into the store, rewritten
+    # on every activation, which is what keeps the path `doom sync' bakes
+    # from outliving the configuration it was built from -- see doomDir above.
+    environment.etc."doom".source = doomDir;
 
     # Japanese input: fcitx5 + mozc.
     i18n.inputMethod = {

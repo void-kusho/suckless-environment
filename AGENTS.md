@@ -510,6 +510,26 @@ When the host and the template drift, the host is right.
   Arc-Dark and Adwaita-dark are both just "a dark window" to the eye; a
   palette this narrow is what made it measurable. Check a theme by sampling
   pixels, not by reading the config that names it.
+- **`doom sync` bakes $DOOMDIR, so a store path there is a time bomb.** The
+  generated profile init keeps the resolved directory as an absolute path --
+  `~/.config/emacs/.local/etc/@/init.d/20-user.init.el` and the
+  `init.<version>.el` built from it -- for the `doom-load` of init.el and for
+  the `:user` module's root. With `DOOMDIR` pointed into the store that path
+  is the config as it stood at the last sync, and it fails in two stages: an
+  edit to `doom/*.el` builds a derivation the running Emacs never reads, and
+  nothing says so; then nix-prune collects the old path and the next start
+  greets you with `Cannot open load file ... /doom-config/config`, which reads
+  as a broken Doom and is a collected store path. Measured 2026-12-14:
+  `config.el` was edited on the 11th at 14:18 (ad65f13) and the last sync was
+  that day at 14:04, so three days of sessions ran the previous palette.
+  `DOOMDIR` is `/etc/doom` for that reason -- a symlink NixOS rewrites on
+  every activation -- and Doom expands it with `expand-file-name`, not
+  `file-truename` (`doom.el:169`), so the stable path is what gets baked.
+  The check is the two generated files that name the configuration
+  directory -- `grep -o '/nix/store/[^"/]*' .local/etc/@/init.d/20-user.init.el
+  .local/etc/@/init.d/80-doom-modules.init.el` -- and a path there that `ls`
+  cannot resolve is the fault. `05-doom-env.load.el` is a `doom env` snapshot
+  of the whole environment and is full of store paths that are NOT this.
 - **A screen recorder sees no monitors because the PORTAL has no menu to
   open.** OBS 32 listed nothing to capture and logged "Failed to select
   source, denied or cancelled by user" with nobody cancelling anything.
