@@ -323,6 +323,10 @@
         *) echo "usage: vrr [on|off]" >&2; exit 64 ;;
       esac
     '')
+
+    # The second browser -- see the note further down for why it is a bare
+    # package rather than a `programs.*' option.
+    pkgs.librewolf
   ];
 
   # nix-ld is on because this machine runs binaries built somewhere else --
@@ -423,7 +427,7 @@
   #
   #   sudo /run/current-system/specialisation/japanese/bin/switch-to-configuration switch
   #
-  # For a single program none of this is needed -- `LANG=ja_JP.UTF-8 emacs'
+  # For a single program none of this is needed -- `LANG=ja_JP.UTF-8 hx'
   # works as-is, because the locale is generated either way.
   #
   # And for this user's own session, neither is needed: Super+i
@@ -490,8 +494,16 @@
     alias btw='echo I use nixos, btw'
   '';
 
-  # Brave is this desktop's browser; Firefox stays as a second engine.
-  programs.firefox.enable = true;
+  # Brave is this desktop's browser; LibreWolf is the second engine. It is
+  # in the environment.systemPackages list above, because an attribute set
+  # holds one definition of a name and that list was here first.
+  #
+  # A PACKAGE and not a `programs.*' option, because this nixpkgs has no
+  # `programs.librewolf' module -- checked, not assumed: `builtins.hasAttr
+  # "librewolf" options.programs' evaluates false here where `firefox' is
+  # true. The Firefox module exists for policies, native messaging hosts
+  # and a wrapper; LibreWolf compiles its policy defaults in, which is the
+  # point of it, so there is nothing left for a module to set.
 
   # ------------------------------------------------------------------
   # Steam.

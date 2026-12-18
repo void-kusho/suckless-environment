@@ -103,7 +103,7 @@
   #
   #   sudo /run/current-system/specialisation/japanese/bin/switch-to-configuration switch
   #
-  # For one program none of this is needed: `LANG=ja_JP.UTF-8 emacs' works
+  # For one program none of this is needed: `LANG=ja_JP.UTF-8 hx' works
   # as-is, because the locale is generated either way.
   #
   # And for your own session, neither is needed: Super+i (menu-locale)
@@ -171,9 +171,13 @@
     alias btw='echo I use nixos, btw'
   '';
 
-  # Brave is this desktop's browser; Firefox is here because it is useful to
-  # have a second engine. Delete if you disagree.
-  programs.firefox.enable = true;
+  # Brave is this desktop's browser; LibreWolf is here because it is useful
+  # to have a second engine. Delete if you disagree.
+  #
+  # A package rather than a `programs.*' option: nixpkgs has no
+  # `programs.librewolf' module, and LibreWolf compiles in the privacy
+  # defaults a module would otherwise be setting.
+  environment.systemPackages = [ pkgs.librewolf ];
 
   # --------------------------------------------------------------------
   # EDIT: the NixOS release you INSTALLED, not the one you are running.

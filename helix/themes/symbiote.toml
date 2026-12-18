@@ -1,0 +1,180 @@
+# symbiote -- the desktop's palette, for Helix.
+#
+# Sampled from wallpapers/spider_wallpaper_full_hd_1920x1080.jpg rather than
+# invented; dwl/config.h carries the measurements and is the reference. The
+# values here are the same ones foot/foot.ini, dunst/dunstrc, tmux/tmux.conf
+# and nix/module.nix (Ly, console.colors) use. A ramp that moves in one file
+# only is two palettes.
+#
+# This file replaces doom/config.el's custom-set-faces! block, face for face,
+# and keeps its decisions -- see THE SECOND VOCABULARY below for the one that
+# could not survive the move to a terminal.
+#
+# SYNTAX IS SEPARATED BY LUMINANCE, not hue. Seven greys cannot tell nine
+# kinds of token apart on their own, so weight, slant and line are the second
+# vocabulary, spent on one meaning each -- the same meanings bash/bashrc gives
+# the shell and `diff --palette' gives a hunk:
+#
+#   bold         a name that BINDS -- a keyword, a definition, a type
+#   italic       commentary, not substance -- comments, docstrings
+#   underlined   something you can FOLLOW -- a link, a match, a paren pair
+#   crossed_out  gone -- a removed diff line
+#
+# THE SECOND VOCABULARY LOST ONE MEMBER, and it is worth knowing why rather
+# than wondering later. Doom had FIVE: italic and OBLIQUE were two different
+# faces, because Iosevka ships a true cursive italic (single-storey a,
+# cursive f and g) alongside an oblique that is the roman leaning over, and
+# Emacs can ask for either by `:slant'. A terminal cannot -- SGR 3 is the
+# only slant there is, and foot resolves it to one face. So "a name you did
+# not write" (builtins, preprocessor) is told apart here by LUMINANCE alone:
+# a builtin is #d8d8d8 where the code around it is #b4b4b4. Nothing is lost
+# that a reader can see; the distinction simply moved from letterform to
+# value. `semi-bold' went the same way for the same reason -- a terminal has
+# bold or it does not -- so types and constants are bold, not semi-bold.
+#
+# #c67777 is the only non-grey in this desktop and it is spent ONLY on
+# things that went wrong. A monochrome theme still has to be able to say so.
+
+# --- the surface ---------------------------------------------------------
+"ui.background"               = { bg = "field" }
+"ui.text"                     = { fg = "body" }
+"ui.text.focus"               = { fg = "emblem", modifiers = ["bold"] }
+"ui.text.inactive"            = { fg = "dim" }
+
+# The cursor is the emblem, same as foot.ini's `cursor=151515 ffffff': a
+# white block with the glyph under it inverted.
+"ui.cursor"                   = { fg = "field", bg = "emblem" }
+"ui.cursor.primary"           = { fg = "field", bg = "emblem" }
+"ui.cursor.match"             = { fg = "emblem", bg = "edge-bg", modifiers = ["underlined"] }
+
+# Selection is a BACKGROUND, not the white of a focused border. #3d3d3d is
+# the wallpaper's own inked-brush value, kept at the value it was sampled at
+# because it carries no glyphs of its own -- it is the darker half of a pair.
+# Doom spent it on `region'; this is the same job.
+"ui.selection"                = { bg = "edge-bg" }
+"ui.selection.primary"        = { bg = "edge-bg" }
+"ui.highlight"                = { bg = "edge-bg" }
+"ui.cursorline.primary"       = { bg = "field-step" }
+
+"ui.linenr"                   = { fg = "dim" }
+"ui.linenr.selected"          = { fg = "emblem", modifiers = ["bold"] }
+"ui.gutter"                   = { bg = "field" }
+
+"ui.window"                   = { fg = "frame" }
+"ui.popup"                    = { fg = "body", bg = "deep" }
+"ui.popup.info"               = { fg = "body", bg = "deep" }
+"ui.help"                     = { fg = "body", bg = "deep" }
+
+"ui.menu"                     = { fg = "body", bg = "deep" }
+"ui.menu.selected"            = { fg = "field", bg = "emblem" }
+"ui.menu.scroll"              = { fg = "frame", bg = "deep" }
+
+"ui.virtual.whitespace"       = { fg = "edge-bg" }
+"ui.virtual.indent-guide"     = { fg = "edge-bg" }
+"ui.virtual.ruler"            = { bg = "field-step" }
+"ui.virtual.inlay-hint"       = { fg = "dim", modifiers = ["italic"] }
+"ui.virtual.jump-label"       = { fg = "field", bg = "emblem", modifiers = ["bold"] }
+
+# --- the status line -----------------------------------------------------
+# #0d0d0d is "below the field", the same value dwl gives the bar of an
+# UNFOCUSED monitor and Doom gave `mode-line'. It reads as a shelf the text
+# sits on rather than as a second background.
+"ui.statusline"               = { fg = "emblem", bg = "deep" }
+"ui.statusline.inactive"      = { fg = "dim",    bg = "deep" }
+# The modes are told apart the way everything else here is: by weight and
+# value, never by hue. NORMAL is the quiet one, INSERT is the loud one.
+"ui.statusline.normal"        = { fg = "body",   bg = "deep" }
+"ui.statusline.insert"        = { fg = "field",  bg = "emblem", modifiers = ["bold"] }
+"ui.statusline.select"        = { fg = "field",  bg = "bright", modifiers = ["bold"] }
+"ui.bufferline"               = { fg = "dim",    bg = "deep" }
+"ui.bufferline.active"        = { fg = "emblem", bg = "field", modifiers = ["bold"] }
+"ui.bufferline.background"    = { bg = "deep" }
+
+# --- syntax --------------------------------------------------------------
+"comment"                     = { fg = "dim", modifiers = ["italic"] }
+"comment.block.documentation" = { fg = "dim", modifiers = ["italic"] }
+
+"keyword"                     = { fg = "emblem", modifiers = ["bold"] }
+"keyword.control"             = { fg = "emblem", modifiers = ["bold"] }
+"keyword.directive"           = { fg = "dim",    modifiers = ["bold"] }
+"keyword.storage"             = { fg = "emblem", modifiers = ["bold"] }
+
+"function"                    = { fg = "emblem", modifiers = ["bold"] }
+"function.macro"              = { fg = "dim",    modifiers = ["bold"] }
+"function.builtin"            = { fg = "bright" }
+"constructor"                 = { fg = "emblem", modifiers = ["bold"] }
+
+"type"                        = { fg = "bright", modifiers = ["bold"] }
+"type.builtin"                = { fg = "bright", modifiers = ["bold"] }
+"namespace"                   = { fg = "bright", modifiers = ["bold"] }
+"label"                       = { fg = "emblem", modifiers = ["bold"] }
+
+"variable"                    = { fg = "body" }
+"variable.parameter"          = { fg = "body" }
+"variable.other.member"       = { fg = "body" }
+"variable.builtin"            = { fg = "bright" }
+
+"constant"                    = { fg = "bright", modifiers = ["bold"] }
+"constant.builtin"            = { fg = "bright", modifiers = ["bold"] }
+"constant.numeric"            = { fg = "bright" }
+"constant.character.escape"   = { fg = "emblem", modifiers = ["bold"] }
+
+"string"                      = { fg = "bright" }
+"string.regexp"               = { fg = "bright", modifiers = ["underlined"] }
+"string.special"              = { fg = "bright", modifiers = ["underlined"] }
+
+"operator"                    = { fg = "emblem" }
+"punctuation"                 = { fg = "body" }
+"punctuation.bracket"         = { fg = "body" }
+"punctuation.delimiter"       = { fg = "body" }
+"attribute"                   = { fg = "bright" }
+"special"                     = { fg = "emblem", modifiers = ["bold"] }
+"tag"                         = { fg = "emblem", modifiers = ["bold"] }
+
+# --- markup --------------------------------------------------------------
+"markup.heading"              = { fg = "emblem", modifiers = ["bold"] }
+"markup.heading.marker"       = { fg = "frame" }
+"markup.bold"                 = { modifiers = ["bold"] }
+"markup.italic"               = { modifiers = ["italic"] }
+"markup.strikethrough"        = { modifiers = ["crossed_out"] }
+"markup.link.url"             = { fg = "emblem", modifiers = ["underlined"] }
+"markup.link.text"            = { fg = "emblem" }
+"markup.link.label"           = { fg = "bright" }
+"markup.raw"                  = { fg = "bright" }
+"markup.quote"                = { fg = "dim", modifiers = ["italic"] }
+"markup.list"                 = { fg = "body" }
+
+# --- diffs ---------------------------------------------------------------
+# Red and green do all the work in a normal theme and there is neither here.
+# An addition is BOLD and bright; a removal is STRUCK THROUGH and dimmed --
+# the same pair `diff --palette' draws in the terminal, so a hunk reads the
+# same in Helix and in a shell.
+"diff.plus"                   = { fg = "emblem", modifiers = ["bold"] }
+"diff.minus"                  = { fg = "frame",  modifiers = ["crossed_out"] }
+"diff.delta"                  = { fg = "bright" }
+
+# --- things that are wrong -----------------------------------------------
+"error"                       = { fg = "accent", modifiers = ["bold"] }
+"warning"                     = { fg = "accent" }
+"info"                        = { fg = "body" }
+"hint"                        = { fg = "dim" }
+
+"diagnostic.error"            = { underline = { color = "accent", style = "curl" } }
+"diagnostic.warning"          = { underline = { color = "accent", style = "dotted" } }
+"diagnostic.info"             = { underline = { color = "body",   style = "dotted" } }
+"diagnostic.hint"             = { underline = { color = "dim",    style = "dotted" } }
+"diagnostic.unnecessary"      = { modifiers = ["dim"] }
+"diagnostic.deprecated"       = { modifiers = ["crossed_out"] }
+
+[palette]
+# dwl/config.h is the reference for every one of these.
+field      = "#151515"  # SYM_BLACK  the field, 59.6 % of the wallpaper
+field-step = "#161616"  #            the same field, one step -- cursorline, ruler
+deep       = "#0d0d0d"  # SYM_DEEP   below the field: status line, popups
+edge-bg    = "#3d3d3d"  #            the inked brush edges, BACKGROUNDS ONLY
+frame      = "#8a8a8a"  # SYM_EDGE   the edge lifted: borders, 5.29:1
+dim        = "#a0a0a0"  #            the dimmest PRINTABLE grey, 6.98:1
+body       = "#b4b4b4"  # SYM_GREY   the abdomen lifted: body text, 8.81:1
+bright     = "#d8d8d8"  #            one step brighter: types, strings, builtins
+emblem     = "#ffffff"  # SYM_WHITE  the emblem and the eyes
+accent     = "#c67777"  # SYM_URGENT the only non-grey, spent only on errors

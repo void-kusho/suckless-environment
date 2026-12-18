@@ -66,7 +66,7 @@
 
     libreoffice
 
-    # Everyday tools the desktop does not ship -- it has Emacs and no
+    # Everyday tools the desktop does not ship -- it has Helix and no
     # process viewer at all -- and which are one person's habits, not the
     # environment's.
     vim
@@ -188,6 +188,26 @@
   # USB stick's boot area. Naming it keeps that one yes from becoming a
   # standing yes for the next package to be marked.
   # ------------------------------------------------------------------
+  # ------------------------------------------------------------------
+  # Helix: the editor's configuration and the symbiote theme.
+  #
+  # This is HERE and not in nix/module.nix beside /etc/xdg/dunst/dunstrc
+  # and /etc/xdg/foot/foot.ini, and the reason is measured rather than
+  # stylistic: Helix reads its config from the USER's config directory and
+  # does not consult XDG_CONFIG_DIRS at all. A deliberately malformed
+  # config.toml placed on XDG_CONFIG_DIRS drew no complaint from
+  # `hx --health'; the identical file under XDG_CONFIG_HOME drew
+  # "Configuration file malformed" with the parse error. There is no
+  # system-wide Helix config to write.
+  #
+  # The theme has to sit beside it. themes/ in the user's config directory
+  # is the one place Helix searches that this repository can write to --
+  # nixpkgs' `hx' is a wrapper that --sets HELIX_RUNTIME to its own store
+  # path, so adding a theme to the runtime would mean re-wrapping
+  # helix-unwrapped to no benefit.
+  xdg.configFile."helix/config.toml".source = ../../helix/config.toml;
+  xdg.configFile."helix/themes/symbiote.toml".source = ../../helix/themes/symbiote.toml;
+
   xdg.configFile."nixpkgs/config.nix".text = ''
     {
       allowUnfree = true;

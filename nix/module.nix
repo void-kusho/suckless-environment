@@ -644,42 +644,6 @@ let
   # foot ships its own foot.desktop, so nothing here has to write a desktop
   # entry for the terminal.
 
-  # Doom Emacs: $DOOMDIR is read-only configuration, and Doom honours the
-  # environment variable, so it can live in the store -- no seed copy and no
-  # first-run hook. Doom's mutable state lives in ~/.config/emacs and
-  # ~/.local/share/doom, both untouched by this.
-  #
-  # The framework itself stays a git checkout (`doom install'); pinning it
-  # here would mean vendoring Doom, which is not this repository's job.
-  #
-  # **$DOOMDIR is /etc/doom and NOT the store path, because `doom sync' BAKES
-  # it.** The generated profile init carries the resolved directory as an
-  # absolute path, in `.local/etc/@/init.d/20-user.init.el' and in the
-  # `init.<version>.el' built from it -- the `doom-load' of init.el and the
-  # `:user' module's root both. Pointed at /nix/store/<hash>-doom-config that
-  # is a snapshot of the config as it stood at the last sync, and it fails in
-  # two stages: an edit to doom/*.el builds a new derivation that the running
-  # Emacs never reads, and the breakage only ARRIVES later, when nix-prune
-  # collects the old path and Doom greets the next start with `Cannot open
-  # load file ... /doom-config/config'. Measured 2026-12-14: config.el was
-  # edited on the 11th at 14:18 (ad65f13, the palette), the last sync was that
-  # same day at 14:04, and Doom had been loading the previous greys for three
-  # days before the path went away.
-  #
-  # /etc/doom is a symlink NixOS rewrites on every activation, and Doom
-  # expands $DOOMDIR with `expand-file-name' rather than `file-truename'
-  # (`doom.el:169'), so what gets baked is the stable path. Verified by
-  # syncing against a symlink to the store and grepping the generated init:
-  # the store hash appears zero times and the symlink once. Adding or
-  # removing a MODULE in init.el still needs a `doom sync' -- the module
-  # table is generated -- but editing config.el does not.
-  doomDir = pkgs.runCommand "doom-config" { } ''
-    mkdir -p $out
-    install ${../doom/init.el} $out/init.el
-    install ${../doom/config.el} $out/config.el
-    install ${../doom/packages.el} $out/packages.el
-  '';
-
 in
 
 {
@@ -852,21 +816,26 @@ in
         # different tool with a different config format.
         hyfetch
 
-        # Doom Emacs and what `doom doctor' asks for. Language servers and
-        # compilers are deliberately absent: `nix shell nixpkgs#rust-analyzer'
-        # in the project that needs one beats installing every toolchain on
-        # every machine.
-        emacs
+        # Helix, which replaced Doom Emacs on 2026-12-18. Its config and
+        # the symbiote theme are NOT here: Helix reads config from the
+        # user's own directory and ignores XDG_CONFIG_DIRS entirely, so
+        # unlike dunstrc and foot.ini they cannot be an /etc/xdg file.
+        # home-manager installs them -- see helix/config.toml, which
+        # records the measurement.
+        #
+        # Language servers and compilers are deliberately absent, as they
+        # were under Doom: `nix shell nixpkgs#rust-analyzer' in the project
+        # that needs one beats installing every toolchain on every machine.
+        # cmake, libtool, gnumake, pkg-config, autoconf, automake and
+        # poppler-utils left WITH Doom -- every one of them was here so
+        # `doom doctor' would stop asking and so native modules like vterm
+        # could build. Helix needs a compiler for nothing: its grammars
+        # ship prebuilt in the runtime that nixpkgs' wrapper points
+        # HELIX_RUNTIME at.
+        helix
         git
         ripgrep
         fd
-        cmake
-        libtool
-        gnumake
-        pkg-config
-        poppler-utils
-        autoconf
-        automake
 
         # the shim exo's helpers.rc points at (see below)
         footExoHelper
@@ -1144,17 +1113,12 @@ in
       ll = null;
       ls = null;
     };
-    # NixOS defaults EDITOR to nano at the same priority. emacsclient reuses a
-    # running daemon and falls back to a fresh emacs when there is none.
+    # NixOS defaults EDITOR to nano at the same priority, so this needs
+    # mkForce to win. `hx' is the whole command: Helix has no daemon and no
+    # client, so there is no emacsclient-shaped fallback to express.
     environment.variables = {
-      EDITOR = lib.mkForce "emacsclient -a emacs";
-      DOOMDIR = "/etc/doom";
+      EDITOR = lib.mkForce "hx";
     };
-
-    # The directory that name points at. A symlink into the store, rewritten
-    # on every activation, which is what keeps the path `doom sync' bakes
-    # from outliving the configuration it was built from -- see doomDir above.
-    environment.etc."doom".source = doomDir;
 
     # Japanese input: fcitx5 + mozc.
     i18n.inputMethod = {
@@ -1206,9 +1170,9 @@ in
     #
     # One papercut: the file's own `bind r' reloads
     # $HOME/.config/tmux/tmux.conf, which nothing here creates -- on NixOS the
-    # config is read-only and changes come from a rebuild, exactly like
-    # $DOOMDIR. The binding is left as-is so tmux/tmux.conf stays byte
-    # identical to the Arch/Artix build.
+    # config is read-only and changes come from a rebuild, exactly as
+    # helix/config.toml does. The binding is left as-is so tmux/tmux.conf
+    # stays byte identical to the Arch/Artix build.
     programs.tmux = {
       enable = true;
       extraConfig = builtins.readFile ../tmux/tmux.conf;
@@ -1579,12 +1543,14 @@ in
     # fontconfig cannot steer what the application has already decided.
     fonts.packages = with pkgs; [
       nerd-fonts.iosevka
-      # nerd-icons.el -- the icons in Doom's modeline, dashboard and dired --
-      # looks up the family "Symbols Nerd Font Mono" by that exact name. A
-      # patched Iosevka does not answer to it: nerd-fonts.iosevka installs
-      # "Iosevka Nerd Font", so `doom doctor' reported the symbols font
-      # missing and every icon fell back to tofu.
-      nerd-fonts.symbols-only
+      # nerd-fonts.symbols-only left with Doom. It was here for one caller:
+      # nerd-icons.el looked up the family "Symbols Nerd Font Mono" by that
+      # exact name, which a patched Iosevka does not answer to, so every
+      # icon in Doom's modeline and dired fell back to tofu without it.
+      # Nothing else ever asked for that family -- the bar, slstatus and
+      # the menu all draw their glyphs out of "Iosevka Nerd Font", which is
+      # patched and carries them. Removing it was checked by screendumping
+      # the bar, not by reasoning about it.
       noto-fonts-cjk-sans
       noto-fonts-cjk-serif
       noto-fonts-color-emoji

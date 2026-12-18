@@ -10,7 +10,7 @@
 # to /etc/profiles/per-user/$USER and are part of the system closure: one
 # `nixos-rebuild switch' applies everything, with no `home-manager switch'
 # to remember.
-{ pkgs, ... }:
+{ pkgs, suckless-env, ... }:
 
 {
   # EDIT: your username and home directory.
@@ -59,6 +59,21 @@
   # ~/.bashrc, which does not load the /etc/bashrc where the desktop module
   # injects history, shopts, the monochrome prompt, the aliases and the
   # hyfetch greeting.
+
+  # Helix: the editor's configuration and the symbiote theme, taken from
+  # the environment's own source tree -- `suckless-env' is a flake input,
+  # so its store path has this repository's files in it.
+  #
+  # Why home-manager writes these and not the desktop module, which owns
+  # /etc/xdg/dunst/dunstrc and /etc/xdg/foot/foot.ini: Helix reads config
+  # from the USER's config directory and ignores XDG_CONFIG_DIRS, so there
+  # is no system-wide Helix config to write. Measured, not assumed -- a
+  # malformed config.toml on XDG_CONFIG_DIRS produced no complaint, while
+  # the same file under XDG_CONFIG_HOME produced a parse error.
+  #
+  # Delete both lines to keep your own ~/.config/helix instead.
+  xdg.configFile."helix/config.toml".source = "${suckless-env}/helix/config.toml";
+  xdg.configFile."helix/themes/symbiote.toml".source = "${suckless-env}/helix/themes/symbiote.toml";
 
   # Same meaning as system.stateVersion: the defaults this was written
   # against. Not a version to keep current.

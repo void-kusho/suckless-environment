@@ -9,11 +9,13 @@ the commit that made it, so `git log` is the record.
 
 A Wayland suckless desktop — dwl 0.9 (bar, snail, dwindle, adaptive-sync,
 locale, cursor, lockcolor, attachaside),
-foot, bemenu behind the `menu` shim, slstatus 1.1, a C utility suite, Doom
-Emacs — declared for **NixOS** as a flake. The compositor IS the display
+foot, bemenu behind the `menu` shim, slstatus 1.1, a C utility suite,
+Helix — declared for **NixOS** as a flake. The compositor IS the display
 server; there is no X server, and XWayland is compiled into dwl for the
-clients that still need one. The editor is Doom Emacs; there is no Neovim,
-no Helix, no Yazi.
+clients that still need one. The editor is **Helix**, since 2026-12-18,
+and before that it was Doom Emacs; there is no Neovim, no Vim beyond the
+one in the user's own home-manager list, and no Yazi. The browsers are
+Brave and LibreWolf.
 
 This branch is **`main`**, the trunk. Every branch it grew from is
 obsolete and kept as history only: `nixos` (the X11 build this came from —
@@ -87,6 +89,7 @@ warns about was found by booting or driving the session, not by reading.
 |---|---|---|
 | `dwl/` | the compositor: vendored dwl 0.9, its `config.h`, its nine patches | a host fact |
 | `foot/foot.ini` | the terminal | — |
+| `helix/` | the editor: `config.toml` and `themes/symbiote.toml`, installed by home-manager and NOT by the module — see the trap | a host fact |
 | `utils/menu-shim/` | `menu`, the dmenu-flag → `bemenu` translation, and the two desktop-entry scripts, as shell | C |
 | `nix/module.nix` | the desktop: `programs.suckless-environment`, the `dwl-session` launcher and the `dwl-autostart` script it passes to `dwl -s`, fonts, fcitx5/mozc, Ly, nix-ld, `/etc/xdg` files | a disk, a user, a hostname |
 | `nix/laptop.nix` | the chipset: firmware, microcode, modesetting, VA-API, QuickSync, flatpak portal | same |
@@ -253,7 +256,8 @@ When the host and the template drift, the host is right.
 - **The palette is in seven files, and one of them hides from grep.** The
   symbiote greys are declared in `dwl/config.h` (the reference, with the
   measurements), `foot/foot.ini`, `dunst/dunstrc`, `tmux/tmux.conf`,
-  `doom/config.el`, `nix/module.nix` (Ly's own options, `console.colors`
+  `helix/themes/symbiote.toml` (which replaced `doom/config.el` on
+  2026-12-18), `nix/module.nix` (Ly's own options, `console.colors`
   AND all thirty of swaylock's colours in `lockArgs`)
   and `bash/bashrc`. The last one writes them as **decimal** SGR triples —
   `38;2;180;180;180` — so `grep b4b4b4` across the tree returns six files
@@ -601,26 +605,47 @@ When the host and the template drift, the host is right.
   Arc-Dark and Adwaita-dark are both just "a dark window" to the eye; a
   palette this narrow is what made it measurable. Check a theme by sampling
   pixels, not by reading the config that names it.
-- **`doom sync` bakes $DOOMDIR, so a store path there is a time bomb.** The
-  generated profile init keeps the resolved directory as an absolute path --
-  `~/.config/emacs/.local/etc/@/init.d/20-user.init.el` and the
-  `init.<version>.el` built from it -- for the `doom-load` of init.el and for
-  the `:user` module's root. With `DOOMDIR` pointed into the store that path
-  is the config as it stood at the last sync, and it fails in two stages: an
-  edit to `doom/*.el` builds a derivation the running Emacs never reads, and
-  nothing says so; then nix-prune collects the old path and the next start
-  greets you with `Cannot open load file ... /doom-config/config`, which reads
-  as a broken Doom and is a collected store path. Measured 2026-12-14:
-  `config.el` was edited on the 11th at 14:18 (ad65f13) and the last sync was
-  that day at 14:04, so three days of sessions ran the previous palette.
-  `DOOMDIR` is `/etc/doom` for that reason -- a symlink NixOS rewrites on
-  every activation -- and Doom expands it with `expand-file-name`, not
-  `file-truename` (`doom.el:169`), so the stable path is what gets baked.
-  The check is the two generated files that name the configuration
-  directory -- `grep -o '/nix/store/[^"/]*' .local/etc/@/init.d/20-user.init.el
-  .local/etc/@/init.d/80-doom-modules.init.el` -- and a path there that `ls`
-  cannot resolve is the fault. `05-doom-env.load.el` is a `doom env` snapshot
-  of the whole environment and is full of store paths that are NOT this.
+- **Helix has no system-wide config, which is why its files are the only
+  ones home-manager writes.** `dunst/dunstrc` and `foot/foot.ini` are
+  `/etc/xdg` files from `nix/module.nix`, read as a default that a user can
+  override. Helix cannot work that way: it reads config from the USER's
+  config directory and does not consult `XDG_CONFIG_DIRS` at all. Measured
+  rather than assumed -- a deliberately malformed `config.toml` placed in a
+  directory on `XDG_CONFIG_DIRS` drew NO complaint from `hx --health`,
+  while the identical file under `XDG_CONFIG_HOME` drew `Configuration
+  file malformed` with the parse error and the caret. So
+  `hosts/nixos-btw/home.nix` installs `helix/config.toml` and
+  `helix/themes/symbiote.toml` into `~/.config/helix/`, and
+  `templates/laptop/home.nix` does the same out of the `suckless-env`
+  flake input's store path.
+
+  The theme has to sit beside the config for the same kind of reason.
+  Helix looks for a non-builtin theme in `themes/` under the config
+  directory and under `$HELIX_RUNTIME` -- and nixpkgs' `hx` is a wrapper
+  that **`--set`s** `HELIX_RUNTIME` to its own store path, so an exported
+  value loses to it and putting the theme in the runtime would mean
+  re-wrapping `helix-unwrapped` for nothing.
+
+  How to check a theme actually loaded, without a screen: drive `hx` in a
+  pty that has a SIZE -- `pty.fork()` then `TIOCSWINSZ`, because `script`
+  inherits a 0x0 size from a non-tty and Helix renders 412 bytes of
+  nothing -- capture the raw output and read the SGR triples back out of
+  it. `grep -o '[34]8;2;[0-9]*;[0-9]*;[0-9]*' | sort -u` prints the whole
+  set of colours the editor actually emitted, and on a correct theme every
+  one of them is in the palette. Twelve distinct triples with a vertical
+  split open, all of them ours, is what this theme measured. A theme that
+  failed to load would show Helix's own defaults in that list instead.
+
+- **Doom Emacs is gone, and so is the trap that used to be here.** It said
+  `doom sync` BAKED `$DOOMDIR` as an absolute path into the generated
+  profile init, so a store path there was a time bomb: an edit built a
+  derivation the running Emacs never read, and the breakage arrived later,
+  when nix-prune collected the old path. `/etc/doom` -- a symlink NixOS
+  rewrites on every activation -- was the fix. None of it applies to
+  Helix, which has no generated init, no sync step and no framework, so
+  the trap is recorded here as history and not as something to check.
+  `git log -- doom/` is the whole story if it is ever needed.
+
 - **A screen recorder sees no monitors because the PORTAL has no menu to
   open.** OBS 32 listed nothing to capture and logged "Failed to select
   source, denied or cancelled by user" with nobody cancelling anything.
@@ -687,10 +712,14 @@ When the host and the template drift, the host is right.
   zero of the system's.** `libx11` is referenced by **117 paths** in the
   `nixos-btw` closure at the time of measurement — `bemenu`, `dunst`,
   `gtk+3`, `gtk4`, `cairo`, `brave`, `emacs`, `firefox`, every `ffmpeg` —
-  so the 40 MiB stays whatever slstatus does. (`appimage-run` was in that
-  list too and has since been removed for an unrelated reason; it made no
-  difference to this, which is the point.) Measured with `nix-store -q
-  --referrers` on the libx11 path, intersected against `nix-store -qR` of
+  so the 40 MiB stays whatever slstatus does. (`appimage-run`, `emacs` and
+  `firefox` have all since left that list for unrelated reasons — the
+  AppImage runner, the editor and the second browser were each replaced —
+  and none of it made any difference to this, which is the point.
+  `libxaw`, `libxaw3d`, `libxt` and `libxmu` did leave the closure with
+  Emacs, so the count is lower now; it has not been re-measured.)
+  Measured with `nix-store -q --referrers` on the libx11 path,
+  intersected against `nix-store -qR` of
   the toplevel. Worth doing as hygiene, because a status generator on a
   branch with no display server has no business opening one; NOT worth
   doing to shrink anything. `dwl` itself references no `libx11` at all —

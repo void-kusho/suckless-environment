@@ -1,7 +1,7 @@
 # suckless-environment
 
 A minimal Wayland desktop for **NixOS**: dwl, foot, bemenu and slstatus, a
-small suite of C utilities, and Doom Emacs. Monochrome everywhere, Japanese
+small suite of C utilities, and Helix. Monochrome everywhere, Japanese
 input, one toggle:
 
 ```nix
@@ -319,16 +319,11 @@ You should see a wallpaper and a bar. `Super+Return` opens a terminal,
 map is under [Keybindings](#keybindings). WiFi is `wifitui` (or `nmtui`),
 no `sudo` — your user is in the `networkmanager` group.
 
-### 7. Finish Doom Emacs
-
-Doom's framework is a git checkout and stays imperative. Its *configuration*
-comes from this repository through `$DOOMDIR`, so this runs once:
-
-```bash
-git clone https://github.com/doomemacs/core ~/.config/emacs
-~/.config/emacs/bin/doom install
-rm -rf ~/.config/doom     # dead weight — see Doom Emacs below
-```
+There is no step 7. Doom Emacs used to need one — a git clone and a
+`doom install`, because its framework stayed imperative — and Helix needs
+nothing: the editor is a package, its configuration and theme are written
+by home-manager, and its tree-sitter grammars ship prebuilt in the runtime
+that nixpkgs' wrapper points `HELIX_RUNTIME` at.
 
 ### Worth doing once
 
@@ -664,14 +659,19 @@ same meaning everywhere:
 Italic and oblique are two different faces, not one face and a synonym:
 Iosevka ships a true cursive italic — single-storey `a`, cursive `f` and `g`
 — and a separate oblique that is the roman leaning over. `foot/foot.ini`
-names the faces rather than letting fontconfig choose between them, and
-Emacs reaches both through `:slant`. Iosevka also ships nine weights, which
-is why `semi-bold` in `doom/config.el` is a real face and not a synthetic
-smear.
+names the faces rather than letting fontconfig choose between them.
+
+**The editor used to reach both, and no longer can.** Emacs asked for
+either by `:slant`, so `doom/config.el` drew a comment in the cursive and a
+builtin in the oblique and the two were told apart by letterform. A
+terminal has one slant — SGR 3 — and foot resolves it to one face, so
+`helix/themes/symbiote.toml` separates those two by luminance instead: a
+builtin is `#d8d8d8` where the code around it is `#b4b4b4`. `semi-bold`
+went the same way, for the same reason, and types are simply bold.
 
 The vocabulary is spent in `bash/bashrc` (`LS_COLORS`, `GREP_COLORS`,
-`GCC_COLORS`, `LESS_TERMCAP_*`, `diff --palette`), `doom/config.el`,
-`tmux/tmux.conf` and `foot/foot.ini`.
+`GCC_COLORS`, `LESS_TERMCAP_*`, `diff --palette`),
+`helix/themes/symbiote.toml`, `tmux/tmux.conf` and `foot/foot.ini`.
 
 It is set in three places, because three different things read three
 different sources:
@@ -727,26 +727,36 @@ mime and place icon.
 
 **tmux** is the reference machine's configuration — the symbiote palette,
 `C-Space` prefix, vi copy-mode through `wl-copy`, `Alt+hjkl` panes,
-`Alt+1..9` windows — deployed as `/etc/tmux.conf`. Like `$DOOMDIR` it is
-read-only: its `bind r` reloads a file that does not exist, and changes come
-from a rebuild.
+`Alt+1..9` windows — deployed as `/etc/tmux.conf`. Like `helix/config.toml`
+it is read-only: its `bind r` reloads a file that does not exist, and changes
+come from a rebuild.
 
-### Doom Emacs
+### Helix
 
-`$DOOMDIR` points into the store: `doom/` in this repository is the
-configuration, deployed through `environment.variables.DOOMDIR`. Nothing to
-seed, nothing to drift; Doom's mutable state stays in `~/.config/emacs` and
-`~/.local/share/doom`.
+`helix/` in this repository is the editor's whole configuration:
+`config.toml` and `themes/symbiote.toml`, the palette this desktop uses
+everywhere else. home-manager installs both into `~/.config/helix/`.
+
+It is **not** in `/etc/xdg` beside `dunstrc` and `foot.ini`, and the reason
+is measured rather than stylistic: Helix reads config from the user's own
+directory and does not consult `XDG_CONFIG_DIRS` at all. A deliberately
+malformed `config.toml` placed on `XDG_CONFIG_DIRS` drew no complaint from
+`hx --health`; the identical file under `XDG_CONFIG_HOME` drew
+`Configuration file malformed` with the parse error.
 
 | To | Do |
 |---|---|
-| change the configuration | edit `doom/`, rebuild; `doom sync` if `init.el` or `packages.el` changed (`config.el` alone needs a restart) |
-| bootstrap the framework | [step 7](#7-finish-doom-emacs), once |
-| know which config is in use | `doom info` — `doom doctor` names both directories in a fixed order and calls the wrong one ignored |
+| change the configuration | edit `helix/config.toml`, rebuild |
+| change the colours | edit `helix/themes/symbiote.toml` — and the other six files that carry the palette, listed under [Theme](#theme) |
+| check the editor's own view of the setup | `hx --health` |
 | get a language server | `nix shell nixpkgs#rust-analyzer` in the project; toolchains are deliberately not on the system |
 
-`doom install` writes `~/.config/doom` from Doom's example templates
-whether or not `$DOOMDIR` is set. It is never read here and safe to delete.
+Helix replaced Doom Emacs on 2026-12-18. The theme is a face-for-face port
+of what `doom/config.el` declared, and `helix/themes/symbiote.toml` records
+the one decision that could not survive the move: Emacs could ask for a
+true cursive *italic* and a separate *oblique* by `:slant`, which is how a
+comment and a builtin were told apart by letterform. A terminal has one
+slant, so builtins are told apart by luminance instead.
 
 ## Login
 
@@ -810,7 +820,7 @@ templates/laptop/   the /etc/nixos that `nix flake init` writes for a NEW machin
 dwl/                the compositor: vendored dwl 0.9, config.h, its patches
 slstatus/           the bar's text, piped into dwl with -s
 utils/              the C utilities, and the dmenu->bemenu shim (`menu`)
-doom/               $DOOMDIR: init.el, config.el, packages.el
+helix/              the editor: config.toml and themes/symbiote.toml
 wallpapers/         the default wallpaper (programs.suckless-environment.wallpaper)
 bash/ dunst/ fcitx5/ foot/ thunar/ tmux/   deployed by the module
 ```

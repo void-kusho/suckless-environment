@@ -85,7 +85,8 @@ static const unsigned int cursor_size      = 32;
  * boundary needs.
  *
  * The same lift is applied value for value in foot/foot.ini, dunst/dunstrc,
- * tmux/tmux.conf, doom/config.el and nix/module.nix (Ly, console.colors).
+ * tmux/tmux.conf, helix/themes/symbiote.toml and nix/module.nix (Ly,
+ * console.colors).
  * A ramp that moves in one file only is two palettes.
  *
  * #c67777 is that one colour, and it is spent only on urgency. Nothing else
@@ -99,7 +100,7 @@ static const unsigned int cursor_size      = 32;
  * needs, and still obviously not the white of a focused one. It replaced
  * #6e6e6e (3.58:1), which cleared the boundary floor and nothing else.
  * #3d3d3d survives in this palette only
- * as a BACKGROUND (Doom's region, tmux's message bar), where it is the
+ * as a BACKGROUND (Helix's selection, tmux's message bar), where it is the
  * darker half of the pair and carries no glyphs itself. */
 #define SYM_EDGE    0x8a8a8aff /* inked edge: unfocused border, 5.29:1 */
 #define SYM_GREY    0xb4b4b4ff /* the abdomen, lifted: normal text, 8.81:1 */

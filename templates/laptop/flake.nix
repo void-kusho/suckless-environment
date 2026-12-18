@@ -23,9 +23,11 @@
     # will otherwise hit all at once.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
-    # The desktop itself, from the `nixos' branch.
+    # The desktop itself, from `main' -- the trunk, and the Wayland build.
+    # NOT `nixos': that branch is the X11 desktop this one grew out of
+    # (dwm, st, dmenu) and is kept as history only.
     suckless-env = {
-      url = "github:void-kusho/suckless-environment/nixos";
+      url = "github:void-kusho/suckless-environment/main";
       # Not cosmetic: without this you evaluate and download a SECOND
       # nixpkgs, the one pinned inside the environment's own flake.lock.
       inputs.nixpkgs.follows = "nixpkgs";
@@ -87,6 +89,9 @@
               useUserPackages = true;
               # EDIT: your username, same as in configuration.nix.
               users.void = import ./home.nix;
+              # ./home.nix installs the Helix configuration out of the
+              # environment's own source tree, so it needs the input.
+              extraSpecialArgs.suckless-env = suckless-env;
               # Rename a colliding file instead of aborting activation.
               backupFileExtension = "backup";
             };

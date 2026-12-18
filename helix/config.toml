@@ -1,0 +1,86 @@
+# Helix -- the editor on this desktop.
+#
+# It replaced Doom Emacs on 2026-12-18. The theme it loads, symbiote, is in
+# ./themes/symbiote.toml and is a face-for-face port of what
+# doom/config.el's custom-set-faces! block used to declare; that file
+# explains which of its decisions could not survive the move to a terminal
+# and why.
+#
+# WHERE THIS FILE HAS TO LIVE, and why it is not in /etc/xdg next to
+# dunstrc and foot.ini. Helix reads config from the USER's config directory
+# only -- it does not consult XDG_CONFIG_DIRS at all. Measured, not assumed:
+# a deliberately malformed config.toml placed in a directory on
+# XDG_CONFIG_DIRS produced no complaint from `hx --health', while the same
+# broken file under XDG_CONFIG_HOME produced "Configuration file malformed"
+# with the parse error. So this is installed by home-manager into
+# ~/.config/helix/ rather than by nix/module.nix into /etc/xdg, and the
+# themes/ directory beside it is where Helix looks for a theme that is not
+# one of its built-ins. nixpkgs' `hx' wrapper --sets HELIX_RUNTIME, so
+# putting the theme in the runtime instead would mean re-wrapping
+# helix-unwrapped for no gain.
+
+theme = "symbiote"
+
+[editor]
+# Doom had `display-line-numbers-type t' -- absolute, not relative.
+line-number = "absolute"
+cursorline = true
+# The mode is the one piece of state a modal editor must never leave you
+# guessing about. ui.statusline.{normal,insert,select} in the theme give it
+# three readings by weight and value; this is what turns them on.
+color-modes = true
+bufferline = "multiple"
+rulers = [ 80 ]
+scrolloff = 8
+# `true-color' is NOT forced. foot exports COLORTERM=truecolor and Helix
+# detects it, while the Linux VT does not and quantises every 24-bit
+# sequence down to sixteen (see the console.colors trap in AGENTS.md).
+# Forcing it would make the TTY lie rather than degrade.
+
+[editor.cursor-shape]
+normal = "block"
+insert = "bar"
+select = "underline"
+
+[editor.statusline]
+left = [ "mode", "spinner", "file-name", "file-modification-indicator", "read-only-indicator" ]
+center = []
+right = [ "diagnostics", "selections", "register", "position", "file-encoding", "file-line-ending", "file-type" ]
+separator = "|"
+mode.normal = "NORMAL"
+mode.insert = "INSERT"
+mode.select = "SELECT"
+
+[editor.indent-guides]
+render = true
+# U+250A, the same light vertical the terminal already draws well in
+# Iosevka. A heavier glyph competes with the text it is supposed to sit
+# behind, and #3d3d3d is already the dimmest thing on screen.
+character = "┊"
+
+[editor.file-picker]
+# Hidden files ARE shown: this repository's own work is in .gitignore,
+# .github and dotfiles, and a picker that cannot see them is a picker that
+# lies about the tree. VCS ignores are still honoured, so the store
+# symlinks and build products stay out.
+hidden = false
+
+[editor.lsp]
+display-messages = true
+display-inlay-hints = false
+
+[editor.soft-wrap]
+# Off: wrapping changes what a line IS for every motion that counts one,
+# and this is a modal editor. `:soft-wrap-enable' turns it on for the
+# buffer where prose actually needs it.
+enable = false
+
+[editor.whitespace.render]
+# Trailing whitespace is the only kind worth drawing unasked -- Doom gave
+# it the same treatment with its `trailing-whitespace' face.
+trailing = "all"
+
+[keys.normal]
+# Esc also clears the selection down to a single cursor, which is the thing
+# you actually want after a multi-cursor edit.
+esc = [ "collapse_selection", "keep_primary_selection" ]

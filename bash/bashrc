@@ -109,15 +109,13 @@ export LESS_TERMCAP_se=$'\e[0m'
 # through.
 export GCC_COLORS='error=01;38;2;198;119;119:warning=01;38;2;216;216;216:note=03;38;2;160;160;160:caret=01;38;2;255;255;255:locus=04;38;2;180;180;180:quote=01:path=04;38;2;255;255;255:fixit-insert=04;38;2;255;255;255:fixit-delete=09;38;2;198;119;119:diff-filename=01;04:diff-hunk=02:diff-delete=09;38;2;198;119;119:diff-insert=01;38;2;255;255;255:type-diff=01:fnname=01;38;2;255;255;255'
 
-# --- Editor: Doom Emacs ---
-# emacsclient reuses a running daemon when there is one and falls back to a
-# fresh `emacs' otherwise, so this works with or without `emacs --daemon'.
-# `et' is the same idea in the terminal: -t asks the daemon for a TTY frame,
-# and the fallback keeps -nw so it can never open a window. Doom's :os tty
-# module is what makes that frame worth using.
-alias e='emacsclient -a emacs'
-alias et='emacsclient -t -a "emacs -nw"'
-alias doom="$HOME/.config/emacs/bin/doom"
+# --- Editor: Helix ---
+# `e' is the habit this file has always carried; it just points at a
+# different editor now. There is no `et' any more and nothing to replace
+# it: Helix is a terminal editor with no second, windowed self to tell
+# apart -- `emacsclient -t' existed to ask a DAEMON for a TTY frame, and
+# Helix has no daemon. The `doom' alias went with the framework.
+alias e='hx'
 
 # --- Safety ---
 alias rm='rm -i'
@@ -147,7 +145,7 @@ PS1='\[\e[38;2;160;160;160m\]\u@\h\[\e[0m\] \[\e[38;2;255;255;255m\]\W\[\e[38;2;
 # --- Paths ---
 
 # --- Editor ---
-export EDITOR='emacsclient -a emacs'
+export EDITOR='hx'
 export VISUAL="$EDITOR"
 
 # --- Greeting on a new terminal ---
