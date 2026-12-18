@@ -15,18 +15,19 @@ server; there is no X server, and XWayland is compiled into dwl for the
 clients that still need one. The editor is Doom Emacs; there is no Neovim,
 no Helix, no Yazi.
 
-This is the `nixos-wayland` branch. Its sibling `nixos` is the X11 build it
-came from — dwm 6.8, st 0.9.3, dmenu 5.4 — and that branch is still the one
-`origin/artix` keeps parity with. Also: `guix`, `origin/artix` (the
-imperative build and the machine), `guix-wayland` (abandoned, but the prior
-art for the Wayland ports in `utils/`).
+This branch is **`main`**, the trunk. Every branch it grew from is
+obsolete and kept as history only: `nixos` (the X11 build this came from —
+dwm 6.8, st 0.9.3, dmenu 5.4), `origin/artix` (the imperative build and the
+machine it ran on), `guix`, and `guix-wayland` (abandoned, but the prior art
+for the Wayland ports in `utils/`). Nothing here is kept in step with any of
+them.
 
-**Six vendored trees now, three of them dead weight.** `dwm/`, `st/` and
-`dmenu/` are still vendored and still build, so `nix flake check` still
-proves them, but nothing installs them and nothing in a session reaches
-them. Do not theme them, and do not treat a change there as reaching the
-desktop — `dwl/config.h`, `foot/foot.ini` and `utils/dmenu-shim/dmenu` are
-where those three used to speak from.
+**Three trees build, and the X11 trio is gone.** `dwl/`, `slstatus/` and
+`utils/` are what `nix flake check` proves. `dwm/`, `st/` and `dmenu/` were
+DELETED: they compiled under the gate while installing nothing and reaching
+no session, which is a gate that can fail for a desktop nobody runs.
+`dwl/config.h`, `foot/foot.ini` and `utils/dmenu-shim/dmenu` are where those
+three used to speak from, and `git log` is where they still exist.
 
 ## The gate — run both before saying you are done
 
@@ -35,7 +36,7 @@ nix flake check
 nixfmt $(git ls-files '*.nix')
 ```
 
-`nix flake check` builds the six tools, the utils test suite, the QEMU
+`nix flake check` builds the three tools, the utils test suite, the QEMU
 host, the entire `nixos-btw` machine (home-manager and disks included), and
 — against a throwaway root — `nixosModules.laptop` and the install
 template. Nothing that fails it reaches `nixos-rebuild switch`.
@@ -85,11 +86,11 @@ warns about was found by booting or driving the session, not by reading.
 | Path | Owns | Never contains |
 |---|---|---|
 | `dwl/` | the compositor: vendored dwl 0.9, its `config.h`, its nine patches | a host fact |
-| `foot/foot.ini` | the terminal, in place of `st/config.h` | — |
+| `foot/foot.ini` | the terminal | — |
 | `utils/dmenu-shim/` | `dmenu` → `bemenu` translation, and the two desktop-entry scripts, as shell | C |
 | `nix/module.nix` | the desktop: `programs.suckless-environment`, the `dwl-session` launcher and the `dwl-autostart` script it passes to `dwl -s`, fonts, fcitx5/mozc, Ly, nix-ld, `/etc/xdg` files | a disk, a user, a hostname |
 | `nix/laptop.nix` | the chipset: firmware, microcode, modesetting, VA-API, QuickSync, flatpak portal | same |
-| `nix/lib.nix` | the shared builder for the five vendored Makefiles | tool-specific flags |
+| `nix/lib.nix` | the shared builder for the three Makefiles | tool-specific flags |
 | `nix/packages.nix` | the derivations themselves | host or user config |
 | `hosts/nixos-btw/` | the reference machine, whole — disks, user, bootloader, monitor layout | anything anyone imports |
 | `hosts/vm.nix` | the disposable QEMU host | real disks |
@@ -103,8 +104,8 @@ When the host and the template drift, the host is right.
   its sources, `make` skips the compile, and the store gets a foreign
   binary that asks for `/lib64/ld-linux-x86-64.so.2`. Three layers guard
   it: `preBuild = "make clean"` in `nix/lib.nix`, a `postFixup` that fails
-  on any interpreter outside the store, and `.gitignore` for all eleven
-  build products. If you add a tool, add its products to `.gitignore`.
+  on any interpreter outside the store, and `.gitignore` for every build
+  product. If you add a tool, add its products to `.gitignore`.
 - **Vendored tools keep their upstream Makefiles and `config.h`.** Fix
   behaviour in `config.h` or in `patches/*.diff`; do not restructure the
   C. A `config.def.h` is upstream's and stays untouched — with one
@@ -170,8 +171,8 @@ When the host and the template drift, the host is right.
   4.5:1 floor. A ramp that moves in one file only is two palettes — check a
   colour by sampling pixels, not by reading the file that names it.
 - **The menu is bemenu, and the four dmenu colours are not four.**
-  `dwl/config.h` passes `-c` and `-bw 1` on every menu, exactly as
-  `dwm/config.h` does, and wmenu honoured neither — it has no geometry
+  `dwl/config.h` passes `-c` and `-bw 1` on every menu, exactly as the X11
+  build's `dwm/config.h` did, and wmenu honoured neither — it has no geometry
   options at all, so the shim dropped both and `Super+d` opened a
   full-width strip along the top edge where the X11 branch has a centred
   box. That is wmenu's only shape, and upstream declined to carry a
@@ -179,7 +180,7 @@ When the host and the template drift, the host is right.
   **bemenu** and `utils/dmenu-shim/dmenu` translates into it. Two more
   settings came back with the centring, and neither is a flag dwl passes:
   `lines = 5` and `min_width = 500` were compiled into `dmenu/config.h`,
-  which this branch does not build, so they live in the shim as `lines`
+  which this branch no longer carries, so they live in the shim as `lines`
   and `width` — a fraction, because bemenu's `-W` is a fraction of the
   output and cannot fit a box to its content the way dmenu's centre patch
   does. And dmenu paints four colours where bemenu paints fourteen: every
@@ -312,8 +313,13 @@ When the host and the template drift, the host is right.
   nothing warns: dwl simply never had the patch. It surfaced as "new
   windows always open on the left and push everything down the spiral", and
   `dwl-attachaside-*.diff` is the answer. When something about the Wayland
-  desktop feels wrong rather than broken, check `dwm/dwm.c` for a patch that
-  was never carried across — `dwm/patches/` is the list of what to look for.
+  desktop feels wrong rather than broken, suspect a dwm patch that was never
+  carried across. That list is no longer a directory to read — the X11 trio
+  was deleted — so it is reached through history:
+
+      git log --diff-filter=D --name-only -- 'dwm/patches/*'   # the commit
+      git show <that commit>^:dwm/patches                      # the list
+      git show <that commit>^:dwm/dwm.c                        # the source
 
   It is in `mapnotify()` and `tagmon()` and deliberately NOT in `setmon()`,
   which would cover both for free: `closemon()` and `updatemons()` call
@@ -382,44 +388,32 @@ When the host and the template drift, the host is right.
   monitor that sleeps or retrains its link is enough to trigger. The
   mechanism is **not pinned down**; the hook now verifies the rate it
   asked for and complains, which makes it loud rather than fixed.
-- **The parity rule is narrower on this branch.** On `nixos` it reads: keep
-  `st/config.h`, `dmenu/config.h`, `dunst/dunstrc` and
-  `fcitx5/{profile,config}` byte-identical with `origin/artix`. Here only
-  `fcitx5/{profile,config}` still holds. The rest are **documented
-  exceptions, on the owner's request**, and they must NOT be ported back:
+- **There is no parity rule any more, and that is a removal, not an
+  oversight.** It used to read: keep `st/config.h`, `dmenu/config.h`,
+  `dunst/dunstrc` and `fcitx5/{profile,config}` byte-identical with
+  `origin/artix`, and port this branch's divergences back to close it.
+  Every branch that rule bound this one to is obsolete, and two of the four
+  files it named went with the X11 trio. Nothing here tracks another branch.
+  What follows is why these files look the way they do — rationale, not an
+  obligation, and nothing to port anywhere.
 
   - `dunst/dunstrc` — the symbiote palette (`#151515` field, `#b4b4b4`
     body, `#ffffff` emblem, `#8a8a8a` frame, `#c67777` the only non-grey).
     Urgency is told apart by the frame, not by the text.
-  - `slstatus/config.h` — a THIRD divergence on top of the two below: the
-    `^c#RRGGBB^` status2d escapes are gone. `grep -c status2d dwl.c` is 0,
-    so dwl's bar drew every one of them as literal text across the top of
-    the screen. Only the escapes were removed; every glyph and separator
-    is still artix's.
-  - `st/config.h` and `dmenu/config.h` — still byte-identical with
-    `origin/artix`, and that is now an accident rather than a rule:
-    neither tool is installed, so nothing on this branch can diverge them.
-    Leave them alone.
-
-  The two files below are out of parity on BOTH NixOS branches, on the
-  owner's request, and are to be ported to `origin/artix` to close it:
-  - `dwm/config.h` — inert here (dwm is not installed), kept for the
-    `nixos` branch. The same table and the same two bindings now live in
-    `dwl/config.h`, backed by `dwl-locale-*.diff`, so the feature is not
-    missing on this branch — it moved. `Super+i` spawns `dmenu-locale`
-    and `incnmaster`
-    moved to `Super+Shift+i` (plus the `localecmd` array); and the
-    `translations` table that gives the tags and the layout names in the
-    session's language, with `layouts` no longer `const` because
-    `localize()` in `dwm.c` rewrites the symbols.
-  - `slstatus/config.h` — the clock is `%x %H:%M`, the locale's own date
-    order, rather than a hardcoded `%Y年%m月%d日`; `unknown_str` and the
-    muted marker are symbols rather than English words.
-
-  Both are backed by a C change recorded under the tool's `patches/`:
-  `dwm-locale-*.diff` and `slstatus-locale-*.diff`. The second is one
-  line — `setlocale(LC_ALL, "")` — and without it `%x` is frozen at the C
-  locale's `12/09/26` whatever the session exports.
+  - `slstatus/config.h` — the `^c#RRGGBB^` status2d escapes are gone.
+    `grep -c status2d dwl.c` is 0, so dwl's bar drew every one of them as
+    literal text across the top of the screen. Only the escapes were
+    removed; every glyph and separator is still the one the X11 build drew.
+  - `slstatus/config.h` again, and `dwl/config.h` with it — the interface
+    language. The clock is `%x %H:%M`, the locale's own date order, rather
+    than a hardcoded `%Y年%m月%d日`, and `unknown_str` and the muted marker
+    are symbols rather than English words; `Super+i` spawns `dmenu-locale`,
+    `incnmaster` moved to `Super+Shift+i` (plus the `localecmd` array), and
+    the `translations` table gives the tags and the layout names in the
+    session's language. Backed by a C change recorded under each tool's
+    `patches/`: `dwl-locale-*.diff` and `slstatus-locale-*.diff`. The second
+    is one line — `setlocale(LC_ALL, "")` — and without it `%x` is frozen at
+    the C locale's `12/09/26` whatever the session exports.
 - **`built on` in the boot menu is not a build date.** systemd-boot's
   builder takes it from the generation's STORE PATH —
   `system_dir(...).stat().st_ctime`, `systemd-boot-builder.py:211` — and
@@ -594,7 +588,7 @@ Talk to the owner in **English**. Write code, comments and docs in
 
 `nix store diff-closures` against the running system measures the cost of
 a change instead of guessing it. `nix eval` proves a claim about
-evaluation. Driving the live session with `xdotool` (through dwm itself,
+evaluation. Driving the live session with `wlrctl` (through dwl itself,
 not around it) is how the keybinding findings were made. The commit
 message records the method next to each finding, next to the change it
 describes.

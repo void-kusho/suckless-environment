@@ -19,13 +19,20 @@
 #     suckless.nixosModules.laptop    # this file: the Intel bits + desktop
 #   ];
 #
-# Monitor layout and pointer warp are session state, not system
-# configuration: they go in ~/.config/suckless/autostart.sh, which the dwm
-# launcher sources. For THIS machine:
+# Monitor MODE and pointer warp are session state, not system
+# configuration: they go in ~/.config/suckless/autostart.sh, which
+# dwl-autostart sources once the Wayland socket exists. The POSITION of each
+# output lives in dwl/config.h's monrules instead. For THIS machine:
 #
-#   xrandr --output eDP-1 --mode 1920x1080 --rate 60 --pos 0x0 \
-#          --output DP-1 --primary --mode 1920x1080 --rate 180 --pos 1920x0
-#   xdotool mousemove 2880 540
+#   wlr-randr --output eDP-1 --pos 0,0 \
+#             --output DP-1 --mode 1920x1080@180.003Hz --pos 1920,0
+#   wlrctl pointer move 5000 0
+#
+# Both numbers are copied from `wlr-randr', not rounded: 0.5.0 matches the
+# refresh in mHz with no tolerance, so `@180Hz' is rejected where
+# `@180.003Hz' is taken. And wlrctl's `pointer move' is RELATIVE only, so
+# the warp is an over-move the compositor clamps to the layout's right
+# edge. hosts/nixos-btw/autostart.sh records both measurements.
 {
   lib,
   pkgs,
@@ -96,7 +103,7 @@
   # Flatpak
   # ------------------------------------------------------------------
   # NixOS asserts on services.flatpak without portals. GTK is the backend a
-  # dwm session needs: without it Flatpak apps get no file chooser and no
+  # dwl session needs: without it Flatpak apps get no file chooser and no
   # screen sharing.
   services.flatpak.enable = true;
   xdg.portal = {
@@ -108,7 +115,7 @@
   # ------------------------------------------------------------------
   # Login
   # ------------------------------------------------------------------
-  # Nothing to do here: nix/module.nix turns Ly on, themes it and makes dwm
+  # Nothing to do here: nix/module.nix turns Ly on, themes it and makes dwl
   # its default session. Worth knowing on this machine specifically -- Ly is
   # a TUI on the console, so the password is typed on the br-abnt2 console
   # keymap the module sets, not on X's layout.

@@ -77,7 +77,7 @@ main(int argc, char *argv[])
 	 * config.h cannot be locale-driven at all: strftime formats the
 	 * LOCALE'S date with %x, and in the C locale %x is always 12/09/26.
 	 * The session exports LANG and LC_TIME before starting this (see the
-	 * dwm launcher in nix/module.nix), which is what "" reads.
+	 * dwl-session launcher in nix/module.nix), which is what "" reads.
 	 *
 	 * LC_ALL and not LC_TIME alone, deliberately: it also moves LC_NUMERIC,
 	 * so the memory figure prints 8,7 Gi in pt_BR and 8.7 Gi in en_US --

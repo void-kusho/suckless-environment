@@ -3,8 +3,8 @@
 # customized config.h sitting next to it).
 #
 # Standalone usage:
-#   nix-build nix/packages.nix -A st        # build one tool
-#   nix-build nix/packages.nix -A dwm --no-out-link && ls result/bin
+#   nix-build nix/packages.nix -A dwl       # build one tool
+#   nix-build nix/packages.nix -A slstatus --no-out-link && ls result/bin
 
 {
   pkgs ? import <nixpkgs> { },
@@ -15,27 +15,15 @@ let
 in
 
 {
-  dwm = mkSuckless {
-    name = "dwm";
-    version = "6.8";
-    src = ../dwm;
-    buildInputs = with pkgs; [
-      libx11
-      libxinerama
-      libxft # pulls in Xrender
-      fontconfig # included directly by drw.c
-      freetype # included directly by drw.c
-    ];
-  };
-
-  # The compositor. Unlike the X11 tools, dwl generates Wayland protocol
-  # headers at build time, so it needs wayland-scanner and the protocol XML
-  # on top of the usual compiler inputs.
+  # The compositor. dwl generates its Wayland protocol headers at build
+  # time, so it needs wayland-scanner and the protocol XML on top of the
+  # usual compiler inputs.
   #
-  # Paths: dwl's Makefile reads MANDIR and DATADIR, not dwm's MANPREFIX --
-  # and DATADIR is not cosmetic, it is where share/wayland-sessions/dwl.desktop
-  # lands, which is the file a display manager reads to offer the session at
-  # all. nix/lib.nix passes PREFIX; the rest is here.
+  # Paths: dwl's Makefile reads MANDIR and DATADIR rather than the MANPREFIX
+  # the suckless X11 Makefiles used, and DATADIR is not cosmetic -- it is
+  # where share/wayland-sessions/dwl.desktop lands, which is the file a
+  # display manager reads to offer the session at all. nix/lib.nix passes
+  # PREFIX; the rest is here.
   dwl = mkSuckless {
     name = "dwl";
     version = "0.9";
@@ -54,8 +42,8 @@ in
       pixman # the bar patch draws through it
       fcft # ...and shapes text with it
       libdrm
-      # XWayland. st is gone from this branch, but Brave, Steam and every
-      # AppImage that has not learned Wayland still land here.
+      # XWayland. No X11 client of this repository's own is left, but Brave,
+      # Steam and every AppImage that has not learned Wayland still land here.
       xwayland
       libx11
       libxcb
@@ -69,49 +57,6 @@ in
       ''XWAYLAND="-DXWAYLAND"''
       ''XLIBS="xcb xcb-icccm"''
     ];
-  };
-
-  dmenu = mkSuckless {
-    name = "dmenu";
-    version = "5.4";
-    src = ../dmenu;
-    buildInputs = with pkgs; [
-      libx11
-      libxinerama
-      libxft
-      fontconfig
-      freetype
-    ];
-  };
-
-  st = mkSuckless {
-    name = "st";
-    version = "0.9.3";
-    src = ../st;
-    nativeBuildInputs = with pkgs; [
-      pkg-config # config.mk queries pkg-config for imlib2/fonts/harfbuzz
-      ncurses # provides `tic`, used to compile st.info
-    ];
-    buildInputs = with pkgs; [
-      libx11
-      libxft
-      libxrender # kitty-graphics patch links -lXrender
-      imlib2 # kitty-graphics patch (graphics.c)
-      harfbuzz # ligatures patch (hb.c)
-      fontconfig
-      freetype
-    ];
-    preInstall = ''
-      # The Makefile compiles st.info with `tic` during install. Redirect
-      # it into our own output instead of $HOME.
-      mkdir -p $out/share/terminfo
-      export TERMINFO=$out/share/terminfo
-    '';
-    postInstall = ''
-      # st sets TERM=st-256color, so at runtime it must be able to find
-      # its own terminfo entry.
-      wrapProgram $out/bin/st --set TERMINFO $out/share/terminfo
-    '';
   };
 
   slstatus = mkSuckless {

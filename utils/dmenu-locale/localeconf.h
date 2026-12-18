@@ -26,7 +26,7 @@ int locale_valid(const char *s);
  * name or the list does not fit in bufsz. */
 int locale_language(const char *s, char *buf, size_t bufsz);
 
-/* "<home>/.config/suckless/locale" -- the file the dwm launcher sources.
+/* "<home>/.config/suckless/locale" -- the file dwl-session sources.
  * Returns 0 on success, -1 if home is unset or the path does not fit. */
 int locale_path(const char *home, char *buf, size_t bufsz);
 

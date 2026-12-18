@@ -797,7 +797,6 @@ hosts/vm.nix        the disposable QEMU host
 templates/laptop/   the /etc/nixos that `nix flake init` writes for a NEW machine
 dwl/                the compositor: vendored dwl 0.9, config.h, its patches
 slstatus/           the bar's text, piped into dwl with -s
-dwm/ st/ dmenu/     vendored, still built by the gate, installed by nothing
 utils/              the C utilities, and the dmenu->bemenu shim
 doom/               $DOOMDIR: init.el, config.el, packages.el
 wallpapers/         the default wallpaper (programs.suckless-environment.wallpaper)
@@ -872,7 +871,7 @@ change.
 
 ## License
 
-See the LICENSE files in each subdirectory (dwl/, dwm/, st/, dmenu/,
-slstatus/, utils/). dwl carries three upstream notices of its own —
+See the LICENSE files in each subdirectory (dwl/, slstatus/, utils/). dwl
+carries three upstream notices of its own —
 `LICENSE.dwm`, `LICENSE.sway` and `LICENSE.tinywl` — because it descends
 from all three.

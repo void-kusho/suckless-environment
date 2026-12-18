@@ -1,5 +1,5 @@
 {
-  description = "Personal suckless X11 desktop (dwm, st, dmenu, slstatus) for NixOS";
+  description = "Personal suckless Wayland desktop (dwl, foot, bemenu, slstatus) for NixOS";
 
   # nixos-25.05 went end of life; 26.05 is the current stable.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
@@ -110,7 +110,7 @@
         suckless-env = import ./nix/packages.nix { pkgs = final; };
       };
 
-      #   nix build .#dwm .#dmenu .#st .#slstatus .#utils
+      #   nix build .#dwl .#slstatus .#utils
       packages = forAllSystems (
         pkgs:
         import ./nix/packages.nix { inherit pkgs; }

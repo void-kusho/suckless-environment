@@ -1,19 +1,15 @@
 # Build artifacts. The vendored Makefiles build in place, so every one of
-# these lands next to its sources -- and `src = ../dwm` in nix/packages.nix
+# these lands next to its sources -- and `src = ../dwl` in nix/packages.nix
 # would copy it into the store, where make skips the compile and installs a
 # binary built for another distribution. nix/lib.nix runs `make clean` and
 # checks the interpreter to catch that; these entries stop it at the door.
 *.o
 *.orig
 *.rej
-dwm/dwm
-# dwl additionally generates its Wayland protocol headers in place: the
+# dwl generates its Wayland protocol headers in place as well: the
 # Makefile's `clean' removes `dwl *.o *-protocol.h', and so must this.
 dwl/dwl
 dwl/*-protocol.h
-dmenu/dmenu
-dmenu/stest
-st/st
 slstatus/slstatus
 utils/battery-notify/battery-notify
 utils/brightness-notify/brightness-notify

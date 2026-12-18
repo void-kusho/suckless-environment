@@ -10,7 +10,7 @@
 #               dmenu-cpupower, dmenu-clip, dmenu-clipd
 #   * Session:  dunst, clipboard daemon, polkit agent, fcitx5 (mozc),
 #               battery monitor loop, slstatus supervisor loop --
-#               all started by the dwm launcher
+#               all started by dwl-autostart, handed to `dwl -s'
 #   * Desktop:  thunar, brave, grim+slurp, swaybg, swaylock,
 #               brightnessctl, wl-clipboard, pactl, appimage-run ...
 #   * System:   br/abnt2 keyboard, backlight udev rules,
@@ -639,8 +639,8 @@ let
     exec ${pkgs.foot}/bin/foot ${pkgs.bash}/bin/sh -c "$*"
   '';
 
-  # foot ships its own foot.desktop, so there is no stDesktopEntry
-  # counterpart here -- st needed one only because upstream has none.
+  # foot ships its own foot.desktop, so nothing here has to write a desktop
+  # entry for the terminal.
 
   # Doom Emacs: $DOOMDIR is read-only configuration, and Doom honours the
   # environment variable, so it can live in the store -- no seed copy and no
@@ -722,7 +722,7 @@ in
         packages.utils # includes the dmenu->bemenu shim, installed as `dmenu'
         packages.slstatus # fed into dwl's bar with -s; no X11 at runtime
         packages.dwl
-        foot # terminal, in place of st
+        foot # terminal (Super+Return)
         # bemenu: the menu the dmenu shim execs. It is here and not wmenu
         # because dwl/config.h passes `-c' and `-bw 1' on every menu and
         # wmenu honours neither -- it has no geometry options at all, so
@@ -767,7 +767,7 @@ in
         pamixer # slstatus' volume segment shells out to it (slstatus/config.h)
         libnotify # notify-send -- battery-notify and brightness-notify call it
 
-        # applications bound in dwm/config.h
+        # applications bound in dwl/config.h
         brave
 
         # gtk-launch: dmenu_run_desktop pipes the selection into it, so
@@ -777,7 +777,7 @@ in
         # Thunar itself comes from programs.thunar below, which is what wires
         # up its D-Bus services; these are the backends its plugins call.
         #   * "Open Terminal Here" goes through exo-open -> helpers.rc (below)
-        #     -> st-exo-helper (above).
+        #     -> foot-exo-helper (above).
         #   * "Extract Here" delegates to xarchiver.
         xfce4-exo
         xarchiver
@@ -1101,8 +1101,8 @@ in
       # shell by hand), and the palette and the attribute vocabulary have
       # moved it a long way since. The one thing given up with promptInit is
       # the xterm title escape, which that prompt sets and this one never
-      # did -- on Artix too, so st has always been titled "st" rather than
-      # the working directory.
+      # did -- nor on Artix, so no terminal in this lineage has ever been
+      # titled by the working directory.
       promptInit = "";
 
       # The same overwrite again, one option over, and it had been winning
@@ -1382,9 +1382,8 @@ in
     #
     # The values are *binary names*, not desktop-file ids: exo's fallback
     # feeds them straight to g_find_program_in_path. `brave-browser' was
-    # therefore a dead entry -- the binary is `brave' -- and `st' pointed
-    # at a terminal that cannot be called the way exo calls it, hence
-    # st-exo-helper above.
+    # therefore a dead entry -- the binary is `brave' -- and a bare `foot'
+    # cannot be called the way exo calls it, hence foot-exo-helper above.
     #
     # And exo reads it from g_get_user_config_dir() only. Not
     # XDG_CONFIG_DIRS, so not /etc/xdg: this /etc copy is where the
@@ -1462,8 +1461,8 @@ in
     #
     # then log out and back in -- a running session keeps the environment it
     # started with. For one session only, none of this is needed:
-    # `LANG=en_US.UTF-8 startx' is enough, because the locale is already
-    # generated.
+    # `LANG=en_US.UTF-8 dwl-session' from a TTY is enough, because the locale
+    # is already generated -- the launcher exports what it is given.
     #
     # Note this is the *interface* language. TYPING Japanese is fcitx5 + mozc
     # below, which toggles with a hotkey and needs no system change at all.
@@ -1621,10 +1620,11 @@ in
     #     So these divert the default rather than competing with it, which
     #     also means defaultFonts stays the single place the default lives.
     #   * The last rule has no family test and appends WEAKLY. That is the
-    #     one that reaches dwm, dmenu and st: they ask for Iosevka Nerd Font
-    #     and fall back per missing glyph (drw.c and x.c both run
-    #     FcConfigSubstitute + FcDefaultSubstitute before XftFontMatch, so
-    #     the pattern carries the session's lang). Appended and weak, so
+    #     one that reaches dwl's bar and foot: they ask for Iosevka Nerd Font
+    #     and fall back per missing glyph through fcft, which runs
+    #     FcConfigSubstitute + FcDefaultSubstitute before FcFontSort
+    #     (fcft.c:561-570), so the pattern carries the session's lang and the
+    #     sorted list is the fallback chain. Appended and weak, so
     #     Iosevka still wins for Latin and only the CJK fallback is steered;
     #     a prepend would replace the terminal font outright.
     #
@@ -1672,7 +1672,7 @@ in
               <edit name="family" mode="assign" binding="strong"><string>Noto Sans Mono CJK SC</string></edit>
             </match>
 
-            <!-- ...and the per-glyph fallback in dwm, dmenu and st. -->
+            <!-- ...and the per-glyph fallback in dwl's bar and foot. -->
             <match target="pattern">
               <test name="lang" compare="contains"><string>zh-cn</string></test>
               <edit name="family" mode="append_last" binding="weak"><string>Noto Sans CJK SC</string></edit>

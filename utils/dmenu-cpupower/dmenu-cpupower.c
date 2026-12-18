@@ -12,7 +12,7 @@
  * instead of stacking two. battery-notify holds 9001 and 9002. */
 #define REPLACE_ID "9003"
 
-/* dwm spawns this with stderr going nowhere, so warn() alone is a menu
+/* dwl spawns this with stderr going nowhere, so warn() alone is a menu
  * that looks inert -- and a profile switch has no visible effect of its
  * own. Say the outcome through dunst, like the other utilities do. */
 static void

@@ -146,7 +146,7 @@ locale_write(const char *path, const char *s)
 	if (!(fp = fopen(tmp, "w")))
 		return -1;
 
-	fprintf(fp, "# Written by dmenu-locale. Sourced by the dwm launcher at\n");
+	fprintf(fp, "# Written by dmenu-locale. Sourced by dwl-session at\n");
 	fprintf(fp, "# login, so a change takes effect at the next one.\n");
 	fprintf(fp, "#\n");
 	fprintf(fp, "# Delete this file to return to the locale declared in\n");

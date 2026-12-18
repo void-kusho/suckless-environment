@@ -101,7 +101,7 @@ test_language(void)
 	      "should refuse a buffer it does not fit");
 }
 
-/* Test 3: the path the dwm launcher sources. */
+/* Test 3: the path the dwl-session launcher sources. */
 static void
 test_path(void)
 {

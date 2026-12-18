@@ -55,7 +55,7 @@ stdenv.mkDerivation {
   #
   # This is not hypothetical. It is what this repository did, and the
   # symptom was the whole desktop dying at startx with "Could not start
-  # dynamically linked executable" -- dwm, slstatus and battery-notify all
+  # dynamically linked executable" -- dwl, slstatus and battery-notify all
   # of them. Every vendored Makefile has a `clean` that removes exactly the
   # binaries and objects and leaves config.h alone.
   preBuild = "make clean";
@@ -77,7 +77,7 @@ stdenv.mkDerivation {
 
   # ...and the seatbelt for the same bug. If a binary that was not built
   # here ever reaches the store again, fail loudly at build time instead of
-  # quietly at someone's login. Shell scripts (dmenu_run, the st wrapper)
+  # quietly at someone's login. Shell scripts (the dmenu shim, dmenu_run)
   # have no interpreter to print and are skipped.
   postFixup = ''
     foreign=""
