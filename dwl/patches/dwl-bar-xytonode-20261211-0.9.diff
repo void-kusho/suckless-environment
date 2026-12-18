@@ -1,0 +1,84 @@
+Guard xytonode() against a buffer node that is not a surface.
+
+dwl 0.9's xytonode() dereferences wlr_scene_surface_try_from_buffer()
+without checking it:
+
+	if (node->type == WLR_SCENE_NODE_BUFFER)
+		surface = wlr_scene_surface_try_from_buffer(
+				wlr_scene_buffer_from_node(node))->surface;
+
+That is safe upstream, where every buffer node in layers[] belongs to a
+surface.  It stops being safe the moment dwl-bar-20261211-0.9.diff is
+applied: the bar is a bare wlr_scene_buffer in LyrBottom
+
+	m->scene_buffer = wlr_scene_buffer_create(layers[LyrBottom], NULL);
+	m->scene_buffer->point_accepts_input = baracceptsinput;
+
+and baracceptsinput() returns true unconditionally, so wlr_scene_node_at()
+returns that node whenever the pointer is over the bar.  For it
+wlr_scene_surface_try_from_buffer() answers NULL, and ->surface reads
+address 0x8.
+
+The compositor therefore segfaults on the FIRST pointer event over the
+bar.  dwl starts the cursor at (0,0), which with topbar=1 is on the bar,
+so in practice the session dies seconds after login, before any client is
+mapped -- the screen goes black and returns to the greeter's VT.  Observed
+as:
+
+  kernel: dwl[1282]: segfault at 8 ip ... error 4 in dwl[...]
+  #0  xytonode
+  #1  motionnotify
+  #2  motionrelative
+  #5  handle_pointer_motion (libwlroots-0.20.so)
+
+and reproduced deterministically on the headless backend by driving the
+virtual pointer onto the bar with `wlrctl pointer click', which produced
+the same faulting address through buttonpress().
+
+This is the other half of the rebase note in ./README: 0.9's xytonode()
+does resolve pc/pl through toplevel_from_wlr_surface(), so dropping the
+0.8 bar patch's tree walk was right -- but the walk was not all the 0.8
+patch did to this function, and the surface lookup it guarded was taken
+from 0.9 unguarded.
+
+diff --git a/dwl.c b/dwl.c
+index e89905c..fea8a07 100644
+--- a/dwl.c
++++ b/dwl.c
+@@ -3741,23 +3741,33 @@ xytomon(double x, double y)
+ 
+ void
+ xytonode(double x, double y, struct wlr_surface **psurface,
+ 		Client **pc, LayerSurface **pl, double *nx, double *ny)
+ {
+ 	struct wlr_scene_node *node;
++	struct wlr_scene_surface *scene_surface;
+ 	struct wlr_surface *surface = NULL;
+ 	int layer;
+ 
+ 	for (layer = NUM_LAYERS - 1; !surface && layer >= 0; layer--) {
+ 		if (layer == LyrIMPopup ||
+ 				!(node = wlr_scene_node_at(&layers[layer]->node, x, y, nx, ny)))
+ 			continue;
+ 
+-		if (node->type == WLR_SCENE_NODE_BUFFER)
+-			surface = wlr_scene_surface_try_from_buffer(
+-					wlr_scene_buffer_from_node(node))->surface;
++		/* A buffer node is not necessarily a surface, and
++		 * wlr_scene_surface_try_from_buffer() answers NULL when it is not.
++		 * Upstream dereferences that answer unguarded, which is safe only in
++		 * a tree where every buffer belongs to a surface -- true for dwl 0.9
++		 * as shipped, false from the moment the bar patch is applied: the bar
++		 * is a bare wlr_scene_buffer in LyrBottom and baracceptsinput() makes
++		 * wlr_scene_node_at() return it.  Without this check the compositor
++		 * segfaults on the first pointer event over the bar. */
++		if (node->type == WLR_SCENE_NODE_BUFFER
++				&& (scene_surface = wlr_scene_surface_try_from_buffer(
++					wlr_scene_buffer_from_node(node))))
++			surface = scene_surface->surface;
+ 	}
+ 
+ 	if (psurface) *psurface = surface;
+ 	toplevel_from_wlr_surface(surface, pc, pl);
+ }
+ 

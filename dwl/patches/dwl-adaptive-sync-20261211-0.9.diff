@@ -1,0 +1,103 @@
+From: suckless-environment <nixos-wayland>
+Subject: [PATCH] adaptive sync (variable refresh rate) per output
+
+Upstream dwl has no adaptive-sync support of any kind: no field in
+MonitorRule, no call to wlr_output_state_set_adaptive_sync_enabled(), and
+`grep -c adaptive_sync dwl.c' on 0.9 is 0.  Nothing outside the compositor
+can supply it either -- wlr-randr 0.5.0, which this branch uses from
+~/.config/suckless/autostart.sh to set modes, has no such flag (its long
+options are --mode, --custom-mode, --pos, --scale, --transform, --on,
+--off, --left-of/--right-of/--above/--below, --json, --dryrun).  kanshi can,
+through wlr-output-management, but that means running an output-management
+daemon to set one bit.
+
+So the bit is declared where every other per-output fact is declared, in
+config.h's monrules, and applied in createmon() beside the scale and the
+transform.
+
+It is requested and then TESTED rather than simply set.  Not every output,
+driver or mode can do VRR, and a failing state would take the whole output
+down with it -- a blank screen at login instead of a monitor without
+adaptive sync.  wlr_output_test_state() answers that before the commit; on
+a failure the request is withdrawn and the output comes up at a fixed
+refresh rate.
+
+What this does NOT fix: wlroots drives a variable refresh rate for an
+output only while that output alone is presenting.  On the reference
+machine DP-1 therefore runs VRR when the internal panel is off and a fixed
+180 Hz when it is not.  That is the same single-CRTC limitation the X11
+branch recorded for `vrr on', it is not dwl's doing, and no amount of
+configuration here changes it.
+
+Applies on top of bar + snail + dwindle, against dwl 0.9.
+---
+--- a/dwl.c	2026-12-11 10:01:46.464861145 -0300
++++ b/dwl.c	2026-12-11 10:01:46.486112491 -0300
+@@ -261,6 +261,9 @@
+ 	const Layout *lt;
+ 	enum wl_output_transform rr;
+ 	int x, y;
++	/* Variable refresh rate. Upstream dwl has no field for this at all --
++	 * see patches/dwl-adaptive-sync-*.diff for why it is here. */
++	int adaptive_sync;
+ } MonitorRule;
+ 
+ typedef struct {
+@@ -1307,6 +1310,7 @@
+ 	size_t i;
+ 	struct wlr_output_state state;
+ 	Monitor *m;
++	int adaptive_sync = 0;
+ 
+ 	if (!wlr_output_init_render(wlr_output, alloc, drw))
+ 		return;
+@@ -1331,6 +1335,7 @@
+ 			strncpy(m->ltsymbol, m->lt[m->sellt]->symbol, sizeof(m->ltsymbol));
+ 			wlr_output_state_set_scale(&state, r->scale);
+ 			wlr_output_state_set_transform(&state, r->rr);
++			adaptive_sync = r->adaptive_sync;
+ 			break;
+ 		}
+ 	}
+@@ -1347,6 +1352,25 @@
+ 	LISTEN(&wlr_output->events.request_state, &m->request_state, requestmonstate);
+ 
+ 	wlr_output_state_set_enabled(&state, 1);
++
++	/* Adaptive sync (FreeSync/G-Sync), asked for per output in config.h.
++	 * Requested and then TESTED, not simply set: not every output, driver
++	 * or mode can do it, and a state that fails to commit would take the
++	 * whole monitor down with it -- a blank screen at login instead of a
++	 * monitor without VRR. On a test failure the request is withdrawn and
++	 * the output comes up at a fixed refresh rate.
++	 *
++	 * This is still only half of it: wlroots drives a variable refresh
++	 * rate for an output only while that output alone is presenting, so on
++	 * this desk DP-1 runs VRR when the internal panel is off and a fixed
++	 * 180 Hz when it is not. The limitation is the same one the X11 branch
++	 * recorded for `vrr on'; it is not dwl's doing and this cannot fix it. */
++	if (adaptive_sync) {
++		wlr_output_state_set_adaptive_sync_enabled(&state, 1);
++		if (!wlr_output_test_state(wlr_output, &state))
++			wlr_output_state_set_adaptive_sync_enabled(&state, 0);
++	}
++
+ 	wlr_output_commit_state(wlr_output, &state);
+ 	wlr_output_state_finish(&state);
+ 
+--- a/config.def.h	2026-12-11 10:01:46.464970106 -0300
++++ b/config.def.h	2026-12-11 10:02:10.815854676 -0300
+@@ -49,10 +49,10 @@
+  * WARNING: negative values other than (-1, -1) cause problems with Xwayland clients due to
+  * https://gitlab.freedesktop.org/xorg/xserver/-/issues/899 */
+ static const MonitorRule monrules[] = {
+-   /* name        mfact  nmaster scale layout       rotate/reflect                x    y
++   /* name        mfact  nmaster scale layout       rotate/reflect                x    y   vrr
+     * example of a HiDPI laptop monitor:
+-    { "eDP-1",    0.5f,  1,      2,    &layouts[0], WL_OUTPUT_TRANSFORM_NORMAL,   -1,  -1 }, */
+-	{ NULL,       0.64f, 1,      1,    &layouts[3], WL_OUTPUT_TRANSFORM_NORMAL,   -1,  -1 },
++    { "eDP-1",    0.5f,  1,      2,    &layouts[0], WL_OUTPUT_TRANSFORM_NORMAL,   -1,  -1, 0 }, */
++	{ NULL,       0.64f, 1,      1,    &layouts[3], WL_OUTPUT_TRANSFORM_NORMAL,   -1,  -1, 0 },
+ 	/* default monitor rule: can be changed but cannot be eliminated; at least one monitor rule must exist */
+ };
+ 

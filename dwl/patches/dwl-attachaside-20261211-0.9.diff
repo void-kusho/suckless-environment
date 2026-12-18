@@ -1,0 +1,187 @@
+From: suckless-environment <nixos-wayland>
+Subject: [PATCH] attachaside: a window joins the spiral, it does not take it
+
+mapnotify() puts every newly mapped client at the FRONT of the client list:
+
+    wl_list_insert(&clients, &c->link);
+
+wl_list_insert() inserts after the head, so the newest window is always
+clients[0] -- which every layout here draws as the master.  In snail that
+is the big pane on the left, so opening a window takes the master away from
+whatever was in it and pushes every other window one step further down the
+spiral.  Measured headless, four terminals opened in order 1..4: window 4
+held the master and window 1 had been pushed into a small inner slot.
+
+tagmon() has the same shape and the same result from the other direction:
+it hands the client to setmon(), which changes the monitor and the tags and
+reorders nothing, so a window ARRIVING on a monitor keeps whatever position
+it held in the list on the one it left -- and a window sent from the front
+of that list arrives as the new monitor's master.  Measured the same way,
+with two outputs and two terminals on each: sending window 4 to the other
+monitor took the master there away from window 1.
+
+dwm does neither, and has not since the attachaside patch, which this
+tree's `nixos' branch carries and calls from manage() and sendmon() -- so
+the port to Wayland quietly changed a behaviour the desktop was built
+around.  This restores it in both places: the client goes AFTER the first
+tiled client sharing its monitor and tags, never in front of it.  With the
+same terminals, window 1 keeps the master and window 4 takes the largest
+free slot in the spiral.
+
+Three differences from dwm's version, all forced by dwl's shape:
+
+  * dwm's nexttagged() walks c->mon->clients, a per-monitor list.  dwl
+    keeps ONE list for every monitor and filters with VISIBLEON at layout
+    time, so the monitor is a condition here rather than a starting point.
+
+  * dwm calls attachaside() from manage(), where c is not yet in the list.
+    dwl cannot: mapnotify() has to insert the client BEFORE applyrules()
+    runs, and applyrules() -> setmon() is what decides the monitor and the
+    tags this has to match on.  So c is already in the list, at the front,
+    and nexttagged() skips it; attachaside() moves it rather than inserting
+    it.  setmon() has arranged by then, hence the second arrange().
+
+  * tagmon() needs a guard dwm's sendmon() gets for free.  sendmon() is
+    only ever called with a different monitor; dwl's dirtomon() cannot
+    fail -- it falls back to selmon, and with a single output that IS
+    selmon -- so without `sel->mon == m' the key would attach a window
+    aside on the monitor it never left, silently reordering it.  setmon()
+    already returns early on that; everything after it has to as well.
+    Verified with one output: the frame before and after Super+Shift+comma
+    differs by one 7x22 box, a terminal's cursor cell, and nothing else.
+
+Deliberately NOT in setmon(), which would cover both callers and two more
+for free: closemon() and updatemons() call setmon() from INSIDE
+wl_list_for_each(c, &clients, link), and attachaside() moves c within that
+very list.  A plain for_each holds the current element and reads its link to
+find the next, so moving c out from under it walks the loop into the list
+from wherever c landed.  dwm has the same split for the same reason --
+attachaside() is called by its callers, never by a shared helper.
+
+What is NOT touched: zoom(), which still pulls a client to the front of the
+list and is how a window reaches the master; the layouts; and the drop of a
+dragged window onto another monitor (motionnotify -> setmon), because
+moveresize() calls setfloating(grabc, 1) first, so that path only ever
+moves floating clients and their list position reaches no layout.
+
+Applies on top of bar + snail + dwindle + adaptive-sync + locale + cursor
++ bar-xytonode + lockcolor, against dwl 0.9.
+---
+--- a/dwl.c
++++ b/dwl.c
+@@ -313,6 +313,7 @@ static void arrange(Monitor *m);
+ static void arrangelayer(Monitor *m, struct wl_list *list,
+ 		struct wlr_box *usable_area, int exclusive);
+ static void arrangelayers(Monitor *m);
++static void attachaside(Client *c);
+ static void axisnotify(struct wl_listener *listener, void *data);
+ static bool baracceptsinput(struct wlr_scene_buffer *buffer, double *sx, double *sy);
+ static void bufdestroy(struct wlr_buffer *buffer);
+@@ -383,6 +384,7 @@ static void motionnotify(uint32_t time, struct wlr_input_device *device, double
+ 		double sy, double sx_unaccel, double sy_unaccel);
+ static void motionrelative(struct wl_listener *listener, void *data);
+ static void moveresize(const Arg *arg);
++static Client *nexttagged(Client *c);
+ static void outputmgrapply(struct wl_listener *listener, void *data);
+ static void outputmgrapplyortest(struct wlr_output_configuration_v1 *config, int test);
+ static void outputmgrtest(struct wl_listener *listener, void *data);
+@@ -735,6 +737,20 @@ arrangelayers(Monitor *m)
+ 	}
+ }
+ 
++void
++attachaside(Client *c)
++{
++	Client *at = nexttagged(c);
++
++	/* No tiled client on these tags yet: the front of the list is where
++	 * this one belongs, and it is already there. */
++	if (!at)
++		return;
++
++	wl_list_remove(&c->link);
++	wl_list_insert(&at->link, &c->link);
++}
++
+ void
+ axisnotify(struct wl_listener *listener, void *data)
+ {
+@@ -2271,6 +2287,16 @@ mapnotify(struct wl_listener *listener, void *data)
+ 	} else {
+ 		applyrules(c);
+ 	}
++
++	/* Put this client where dwm puts it -- after the master, not in front of
++	 * it. It has to happen HERE and not at the wl_list_insert() above,
++	 * because which client is the master depends on this one's monitor and
++	 * tags, and those are not decided until the two lines above have run.
++	 * setmon() has already arranged by now, so arrange again. */
++	if (c->mon) {
++		attachaside(c);
++		arrange(c->mon);
++	}
+ 	drawbars();
+ 
+ unset_fullscreen:
+@@ -2470,6 +2496,23 @@ moveresize(const Arg *arg)
+ 	}
+ }
+ 
++/* The client a newly mapped one is attached AFTER: the first tiled client
++ * sharing its monitor and at least one of its tags -- the master, in every
++ * layout here. c itself is skipped because, unlike in dwm, it is already in
++ * the list when this runs: mapnotify() has to insert it before the rules can
++ * be applied, and the rules are what decide the tags this matches on. */
++Client *
++nexttagged(Client *c)
++{
++	Client *w;
++
++	wl_list_for_each(w, &clients, link) {
++		if (w != c && !w->isfloating && w->mon == c->mon && (w->tags & c->tags))
++			return w;
++	}
++	return NULL;
++}
++
+ void
+ outputmgrapply(struct wl_listener *listener, void *data)
+ {
+@@ -3309,8 +3352,35 @@ void
+ tagmon(const Arg *arg)
+ {
+ 	Client *sel = focustop(selmon);
+-	if (sel)
+-		setmon(sel, dirtomon(arg->i), 0);
++	Monitor *m = dirtomon(arg->i);
++
++	/* dirtomon() never fails -- it falls back to selmon, and with a single
++	 * output that IS selmon -- so the window is often already where it is
++	 * being sent. setmon() returns early on that, and so must everything
++	 * below it: attaching aside on the monitor a window never left would
++	 * silently reorder it, which is not what this key does. */
++	if (!sel || sel->mon == m)
++		return;
++
++	setmon(sel, m, 0);
++
++	/* A window that ARRIVES on a monitor joins that monitor's layout where a
++	 * new window would, instead of keeping the position it happened to hold
++	 * in the list on the one it left. dwm does this in sendmon(), for the
++	 * same reason manage() does it.
++	 *
++	 * Here and not inside setmon(), which would cover this case and three
++	 * others for free: closemon() and updatemons() call setmon() from INSIDE
++	 * wl_list_for_each(c, &clients, link), and attachaside() moves c within
++	 * that very list. A plain for_each holds the current element and reads
++	 * its link to find the next one, so moving c out from under it walks the
++	 * loop into the list from wherever c landed. dwm has the same split for
++	 * the same reason: attachaside() is called by sendmon() and manage(),
++	 * never by a shared helper.
++	 *
++	 * setmon() has already arranged by now, so arrange again. */
++	attachaside(sel);
++	arrange(m);
+ }
+ 
+ void

@@ -1,0 +1,86 @@
+From: suckless-environment <nixos-wayland>
+Subject: [PATCH] cursor theme and size, from config.h
+
+dwl 0.9 hardcodes both halves of the pointer and offers no way to reach
+either.  setup() calls
+
+    cursor_mgr = wlr_xcursor_manager_create(NULL, 24);
+    setenv("XCURSOR_SIZE", "24", 1);
+
+-- a NULL theme, which wlroots resolves to the `default' Xcursor theme, and
+a size that is not only fixed but EXPORTED, with overwrite=1, over whatever
+the session set.  So XCURSOR_SIZE in the launcher is not a workaround: dwl
+overwrites it for every client it spawns, and wlr_xcursor_manager_create()
+never consults the environment for the size in the first place.  There is
+nothing to configure from outside.
+
+What the default resolves to matters on this desktop.  The stock `default'
+theme is the X11 left_ptr: a thin black arrow with a one-pixel white
+outline.  Against a background that is 59.6 % #151515 the arrow's FILL is
+the background, and the pointer is a hairline outline on black -- the one
+element of the interface that cannot be restyled from a config file, and
+the only one that was still unreadable after the rest of the palette was
+measured.
+
+This makes both values ordinary config.h entries, with upstream's own
+behaviour as the default in config.def.h: a NULL theme and 24.  A build
+with the stock config is byte-for-byte unchanged.
+
+The environment is exported from the configured values rather than from
+constants, and XCURSOR_THEME is exported too, which upstream does not do at
+all.  That is not cosmetic: a Wayland client draws its OWN pointer over its
+own surface -- the compositor's image is only what shows outside them -- so
+a client that inherits neither variable picks its own theme and its own
+size, and the pointer changes shape as it crosses a window edge.  Both are
+set only after the manager is created, so cursor_mgr still gets the
+configured values and not an inherited one.
+
+cursor_size_str is a file-scope buffer because setenv() copies its
+argument immediately; a local would do, and this keeps it beside the
+manager it belongs to.
+
+Applies on top of bar + snail + dwindle + adaptive-sync + locale, against
+dwl 0.9.
+---
+--- a/dwl.c
++++ b/dwl.c
+@@ -474,6 +474,7 @@
+ 
+ static struct wlr_cursor *cursor;
+ static struct wlr_xcursor_manager *cursor_mgr;
++static char cursor_size_str[12];
+ 
+ static struct wlr_scene_rect *root_bg;
+ static struct wlr_session_lock_manager_v1 *session_lock_mgr;
+@@ -3055,8 +3056,16 @@
+ 	 * Xcursor themes to source cursor images from and makes sure that cursor
+ 	 * images are available at all scale factors on the screen (necessary for
+ 	 * HiDPI support). Scaled cursors will be loaded with each output. */
+-	cursor_mgr = wlr_xcursor_manager_create(NULL, 24);
+-	setenv("XCURSOR_SIZE", "24", 1);
++	cursor_mgr = wlr_xcursor_manager_create(cursor_theme, cursor_size);
++	/* Clients draw their OWN cursor over their own surfaces -- the
++	 * compositor's image is only what shows outside them -- so the theme and
++	 * the size have to be in the environment every client inherits, or the
++	 * pointer changes shape and size as it crosses a window edge. Upstream
++	 * exports a hardcoded 24 here and no theme at all. */
++	if (cursor_theme)
++		setenv("XCURSOR_THEME", cursor_theme, 1);
++	snprintf(cursor_size_str, sizeof cursor_size_str, "%u", cursor_size);
++	setenv("XCURSOR_SIZE", cursor_size_str, 1);
+ 
+ 	/*
+ 	 * wlr_cursor *only* displays an image on screen. It does not move around
+--- a/config.def.h
++++ b/config.def.h
+@@ -11,6 +11,10 @@
+ static const int showbar                   = 1; /* 0 means no bar */
+ static const int topbar                    = 1; /* 0 means bottom bar */
+ static const char *fonts[]                 = {"monospace:size=10"};
++/* cursor: NULL theme means "whatever XCURSOR_THEME names, else the
++ * `default' theme", and 24 was dwl's hardcoded size. */
++static const char *cursor_theme            = NULL;
++static const unsigned int cursor_size      = 24;
+ static const float rootcolor[]             = COLOR(0x000000ff);
+ /* This conforms to the xdg-protocol. Set the alpha to zero to restore the old behavior */
+ static const float fullscreen_bg[]         = {0.0f, 0.0f, 0.0f, 1.0f}; /* You can also use glsl colors */

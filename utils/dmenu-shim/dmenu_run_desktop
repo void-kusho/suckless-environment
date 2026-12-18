@@ -1,0 +1,22 @@
+#!/bin/sh
+
+# Run the .desktop entry dmenu_path_desktop listed and dmenu selected.
+#
+# gtk-launch takes exactly ONE argument -- the entry's name -- and reads
+# anything after it as a file or URI to hand the application. `xargs' with
+# no -d splits its input on blanks as well as on newlines, so an entry whose
+# file name contains a space arrived as two arguments:
+#
+#     $ echo 'Modrinth App' | xargs gtk-launch
+#     gtk-launch: no such application Modrinth
+#
+# `Modrinth App.desktop' is the first such file on this machine -- every
+# other entry here is one word (audacity, brave-browser, org.kde.kdenlive)
+# -- which is why the bug waited for it. The whole pipeline runs in the
+# background with no terminal attached, so that diagnostic went nowhere and
+# the selection simply did nothing.
+#
+# `read' takes the line whole. IFS= keeps a leading or trailing space in a
+# name, and failing the read when dmenu was dismissed with Escape is the
+# point: `xargs' would run gtk-launch once with no argument at all.
+dmenu_path_desktop | dmenu "$@" | { IFS= read -r entry && exec gtk-launch "$entry"; } &

@@ -72,7 +72,12 @@ restore_clipboard(const char *filepath)
 			_exit(1);
 		dup2(fd, STDIN_FILENO);
 		close(fd);
-		execlp("xclip", "xclip", "-selection", "clipboard", NULL);
+		/* wl-copy reads the selection from stdin like xclip did.
+		 * --type text/plain, because without it wl-copy offers the
+		 * data as text/plain;charset=utf-8 ONLY, and clients that ask
+		 * for bare text/plain -- XWayland ones go through this -- get
+		 * nothing back. */
+		execlp("wl-copy", "wl-copy", "--type", "text/plain", NULL);
 		_exit(127);
 	}
 
