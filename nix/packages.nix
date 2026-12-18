@@ -61,7 +61,19 @@ in
 
   slstatus = mkSuckless {
     name = "slstatus";
-    version = "1.1";
+    # NOT the 1.1 release. The vendored tree is upstream master at
+    # 614c275 ("license: bump copyright year", 2026-02-12), ten commits
+    # past the 1.1 tag, and suckless has cut no release since -- master's
+    # own config.mk still says `VERSION = 1.1', which is why `slstatus -v'
+    # prints 1.1 and why nothing here contradicts upstream by saying so.
+    # This attribute is Nix metadata, not the Makefile's VERSION (lib.nix
+    # only inherits it), so it is free to be the honest one.
+    #
+    # Identified by reversing both patches in slstatus/patches/ off the
+    # vendored tree and diffing the result against every commit from the
+    # 1.1 tag to master: 614c275 is the only one that matches, exactly,
+    # across every file upstream owns.
+    version = "1.1-unstable-2026-02-12";
     src = ../slstatus;
     # No buildInputs. Upstream links -lX11 for the XStoreName branch that
     # wrote the status onto an X root window; patches/slstatus-nox11-*.diff

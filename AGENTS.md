@@ -112,6 +112,37 @@ When the host and the template drift, the host is right.
   exception, `dwl/config.def.h`, because `dwl-adaptive-sync-*.diff` adds a
   field to `MonitorRule` and a patch that changes a struct has to change
   the example that initialises it.
+- **A vendored tool's version is upstream's claim, not this repository's,
+  and for slstatus the two disagreed.** `slstatus/config.mk` says
+  `VERSION = 1.1`, and so does upstream master — suckless has cut no
+  release since the 1.1 tag — so the Makefile and `slstatus -v` are
+  faithful and must not be "corrected". What was wrong was
+  `nix/packages.nix`, which labelled the derivation `1.1` when the source
+  is master **ten commits past that tag**: `614c275` ("license: bump
+  copyright year", 2026-02-12). It is now
+  `version = "1.1-unstable-2026-02-12"`, which is Nix metadata only —
+  `nix/lib.nix` merely does `inherit version src` and never passes
+  `VERSION` to make, so the binary still reports upstream's `1.1`.
+
+  How to pin a vendored revision, which is worth repeating for `dwl`:
+  reverse every patch in the tool's `patches/` off the vendored tree, then
+  diff the result against each commit from the last tag to master and look
+  for the single exact match. Both slstatus patches reverse cleanly, and
+  the first clue was cheaper still — `LICENSE` read `2016-2026` where the
+  1.1 tarball reads `2016-2025`, and `util.h` carried an `lscanf()` the
+  release does not have. Upstream is four commits ahead as of 2026-12-18
+  (an IPv4 `getnameinfo` size fix, Linux wifi buffer overflows, an OSS
+  mixer uninitialised read, an OpenBSD swap leak); none is reached by this
+  `config.h`.
+
+  **NOT DONE, found by the same comparison: `slstatus/config.def.h` is not
+  upstream's.** It holds a stale copy of the X11 branch's own config —
+  Tokyo Night `status2d` escapes, `Muted` as a word, and the hardcoded
+  `%Y年%m月%d日` clock — all three of which this branch deliberately
+  removed from `config.h`. It is the ONE file that stops the vendored tree
+  from matching `614c275` exactly, it contradicts the rule above it, and
+  nothing compiles it, so it misleads a reader and nothing else.
+
 - **`dwl` needs `__structuredAttrs`.** Its make flags carry spaces
   (`XLIBS="xcb xcb-icccm"`); without it the attr is split on whitespace
   and `xcb-icccm` arrives as a make goal. `nix/lib.nix` takes a
