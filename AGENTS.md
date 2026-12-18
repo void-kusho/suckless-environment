@@ -588,9 +588,11 @@ When the host and the template drift, the host is right.
 
   **What it bought: 4 MiB of slstatus' own closure (40.0 → 36.0 MiB) and
   zero of the system's.** `libx11` is referenced by **117 paths** in the
-  `nixos-btw` closure — `bemenu`, `dunst`, `gtk+3`, `gtk4`, `cairo`,
-  `brave`, `emacs`, `firefox`, every `ffmpeg`, `appimage-run` — so the
-  40 MiB stays whatever slstatus does. Measured with `nix-store -q
+  `nixos-btw` closure at the time of measurement — `bemenu`, `dunst`,
+  `gtk+3`, `gtk4`, `cairo`, `brave`, `emacs`, `firefox`, every `ffmpeg` —
+  so the 40 MiB stays whatever slstatus does. (`appimage-run` was in that
+  list too and has since been removed for an unrelated reason; it made no
+  difference to this, which is the point.) Measured with `nix-store -q
   --referrers` on the libx11 path, intersected against `nix-store -qR` of
   the toplevel. Worth doing as hygiene, because a status generator on a
   branch with no display server has no business opening one; NOT worth

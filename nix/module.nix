@@ -12,7 +12,7 @@
 #               battery monitor loop, slstatus supervisor loop --
 #               all started by dwl-autostart, handed to `dwl -s'
 #   * Desktop:  thunar, brave, grim+slurp, swaybg, swaylock,
-#               brightnessctl, wl-clipboard, pactl, appimage-run ...
+#               brightnessctl, wl-clipboard, pactl ...
 #   * System:   br/abnt2 keyboard, backlight udev rules,
 #               power-profiles-daemon (for dmenu-cpupower), bluetooth,
 #               PipeWire audio, NetworkManager, CJK/Nerd fonts
@@ -1264,24 +1264,28 @@ in
       });
     '';
 
-    # AppImages, run the way every other distribution runs them.
-    # `programs.appimage` installs appimage-run, an FHS sandbox carrying the
-    # graphics, audio and font libraries an AppImage expects to find in
-    # /usr/lib and which NixOS does not have. `binfmt` registers that runner
-    # with the kernel, so an executable .AppImage starts from `./Foo.AppImage`
-    # in a shell or from a double click in Thunar -- not only from an explicit
-    # `appimage-run ./Foo.AppImage`.
+    # NO generic AppImage runner. `programs.appimage` used to install
+    # appimage-run -- an FHS sandbox carrying the /usr/lib an AppImage
+    # expects -- with `binfmt = true' so an executable .AppImage started
+    # from a shell or a double click in Thunar. It is gone because its whole
+    # purpose is to make a downloaded binary run from outside the store,
+    # which is how nothing else here arrives. An AppImage worth keeping gets
+    # wrapped into a package instead, the way nix/curseforge.nix and
+    # nix/orca.nix do -- those use appimageTools.wrapType2 and never needed
+    # this runner.
     #
-    # That sandbox's stock library set is not quite enough: a GTK/Flutter
-    # AppImage stops at `libepoxy.so.0: cannot open shared object file'
-    # before it draws anything.
-    programs.appimage = {
-      enable = true;
-      binfmt = true;
-      package = pkgs.appimage-run.override {
-        extraPkgs = p: [ p.libepoxy ];
-      };
-    };
+    # It is NOT removed to save space, and the numbers are worth recording
+    # because the obvious one is wrong. `nix path-info -S' reports a 1.4 GiB
+    # closure for appimage-run, but `nix store diff-closures' across this
+    # removal reports -7.0 MiB: the sandbox's rootfs references packages
+    # this system already has, so almost none of that 1.4 GiB was its own.
+    # Four paths leave the closure (appimage, appimage-run,
+    # appimage-run-fhsenv, unit-systemd-binfmt.service).
+    #
+    # To run one ad hoc without bringing it back:
+    #   nix run nixpkgs#appimage-run -- ./Foo.AppImage
+    # GTK and Flutter AppImages also want libepoxy, which that stock sandbox
+    # lacks; the override this module carried added it.
 
     # The same problem one layer down, for a plain ELF binary that was not
     # built by Nix -- something compiled on another distribution, or on this

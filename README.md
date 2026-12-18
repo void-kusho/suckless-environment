@@ -610,11 +610,23 @@ Prefer `nix-shell -p` for anything unfree. The insecure mark is not a CVE
 -- the Ventoy tarball ships prebuilt blobs whose sources upstream does not
 publish, and `-i` writes them to the stick's boot area.
 
-**AppImages** run as on any other distribution: `chmod +x Foo.AppImage &&
-./Foo.AppImage`, or a double-click in Thunar. `programs.appimage` installs
-`appimage-run` (an FHS sandbox with the `/usr/lib` an AppImage expects) and
-`binfmt` registers it with the kernel. Its library set is extended with
-`libepoxy`, which GTK and Flutter AppImages need.
+**AppImages** do not run on a double click, and that is deliberate. There
+is no `appimage-run` and no `binfmt` registration: the runner's purpose is
+to execute a downloaded binary from outside the store, which is how nothing
+else here arrives. Not a space saving — `nix path-info -S` calls it 1.4 GiB
+but `nix store diff-closures` measured the removal at **−7.0 MiB**, because
+the sandbox shares nearly all of that with the system. For one off, without
+installing anything:
+
+```bash
+nix run nixpkgs#appimage-run -- ./Foo.AppImage    # add --impure if it wants $HOME
+```
+
+An AppImage worth keeping gets **wrapped into a package** instead —
+`nix/curseforge.nix` and `nix/orca.nix` are the two worked examples, both
+`appimageTools.wrapType2`, each pinned to a hash and rolled back with the
+generation. Note GTK and Flutter AppImages also want `libepoxy`, which the
+stock sandbox lacks.
 
 **Plain binaries built elsewhere** run through `programs.nix-ld`, which
 answers the `/lib64/ld-linux-x86-64.so.2` a foreign ELF asks for, and
