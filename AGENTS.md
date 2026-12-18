@@ -510,6 +510,53 @@ When the host and the template drift, the host is right.
   Arc-Dark and Adwaita-dark are both just "a dark window" to the eye; a
   palette this narrow is what made it measurable. Check a theme by sampling
   pixels, not by reading the config that names it.
+- **A screen recorder sees no monitors because the PORTAL has no menu to
+  open.** OBS 32 listed nothing to capture and logged "Failed to select
+  source, denied or cancelled by user" with nobody cancelling anything.
+  Neither OBS nor dwl is at fault: `xdg.portal.wlr.enable` alone generates
+  an EMPTY ini, and an empty ini puts xdpw on its default chooser, a
+  hardcoded list it walks in order (`src/screencast/chooser.c:223`). Both
+  halves of that list fail here. The slurp entry is SKIPPED rather than
+  tried -- `wlr_chooser_default()` opens with `if (chooser->type ==
+  XDPW_CHOOSER_SIMPLE && type_mask != MONITOR) continue;`, and OBS's
+  unified source asks for monitors AND windows (its own log: "Available
+  capture sources: - Monitor source - Window source"), which a
+  drag-a-rectangle chooser cannot name. The six dmenu entries are then all
+  missing, bemenu included, because the NixOS unit for xdpw hardcodes a
+  PATH of coreutils, findutils, grep, sed and systemd and nothing else --
+  so `/bin/sh` says "bemenu: command not found" with bemenu sitting in
+  `/run/current-system/sw/bin`. The list exhausted,
+  `screencast.c:185` logs `wlroots: no output found` and the client is
+  told the request failed. Measured, not inferred: five attempts at
+  19:25-19:26 on 2026-12-14 left no slurp core and no selection, while
+  every dmenu entry logged "command not found", and OBS's own log carries
+  the matching failure in the same second. `screencast-chooser` in
+  `nix/module.nix` names a chooser explicitly, which is not subject to the
+  type_mask skip (`chooser.c:263-278`) and is the dmenu TYPE, so windows
+  are offered as well as monitors. Its PATH is SET rather than prefixed,
+  so everything the shim reaches for has to be named: gnused is in the
+  list because `utils/dmenu-shim/dmenu:208` shells out to `sed` once for
+  the font translation, and without it the chooser printed nothing and
+  exited 0 -- which from the portal's side is a user pressing Escape.
+  Found by DRIVING the script, not reading it. When a Wayland client says
+  a screen share was cancelled, read
+  `journalctl --user -b -u xdg-desktop-portal-wlr` before believing it.
+- **The portal carries its OWN slurp, and it is the unpatched one.**
+  `slurp-fixed` in `nix/module.nix` is an `overrideAttrs`, not an overlay,
+  so it reaches `systemPackages` and the `screenshot` script and nothing
+  else. `pkgs.xdg-desktop-portal-wlr` wraps its libexec with
+  `--prefix PATH` of nixpkgs' own `slurp`, which still has
+  `patches = ""`, and xdpw's Screenshot backend runs
+  `grim -g "$(slurp)"` (`src/screenshot/screenshot.c:46`). So the
+  interactive screenshot a Flatpak or a browser asks for still segfaults:
+  every slurp core on this machine is from
+  `xwxnc7dd…-slurp-1.5.0`, never from the session's own
+  `0l3c6jl7…`, and `Selection failed` at 14:04 on 2026-12-14 is that path.
+  `Super+Print` is unaffected -- it calls `slurp-fixed` by store path.
+  Closing it means an overlay on `slurp` rather than an override, which
+  would also mean `slurp-fixed` becoming `pkgs.slurp` so the patch is not
+  applied twice. NOT DONE: the chooser above took screencast off slurp
+  entirely, so this is the Screenshot portal alone.
 - **No compiler in the system.** Toolchains are `nix shell nixpkgs#…`; the
   user's home-manager list is the user's call. nix-ld exists for foreign
   binaries — list *direct* dependencies only, anything reached through it

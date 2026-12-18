@@ -325,6 +325,73 @@ let
     notify -i "$file" "Screenshot" "$file"
   '';
 
+  # The chooser xdg-desktop-portal-wlr runs when a client asks to record.
+  #
+  # Without this OBS lists no monitors at all, and the reason is not in OBS
+  # and not in dwl. xdpw's default chooser is a hardcoded list it walks in
+  # order (src/screencast/chooser.c:223), and only the FIRST entry is slurp:
+  #
+  #     {XDPW_CHOOSER_SIMPLE, "slurp -f 'Monitor: %o' -or"},
+  #     {XDPW_CHOOSER_DMENU,  "wmenu ..."}, wofi, rofi, bemenu, mew, fuzzel
+  #
+  # Both halves of that list fail here, each for its own reason.
+  #
+  # The slurp entry is SKIPPED, not tried. wlr_chooser_default() opens with
+  #
+  #     if (chooser->type == XDPW_CHOOSER_SIMPLE && type_mask != MONITOR)
+  #             continue;
+  #
+  # and OBS 32's unified screen-capture source asks for monitors AND
+  # windows -- its own log says so at startup: "Available capture sources:
+  # - Monitor source - Window source". A drag-a-rectangle chooser cannot
+  # name a window, so xdpw steps over it. Measured: not one slurp core or
+  # selection appears for any of the five attempts at 19:25-19:26, while
+  # every other chooser in the list logs "command not found".
+  #
+  # The six dmenu entries are then all missing. bemenu IS installed -- it
+  # is this desktop's menu -- but the portal cannot see it: the NixOS unit
+  # for xdpw hardcodes a minimal PATH of coreutils, findutils, grep, sed and
+  # systemd, and nothing else. So /bin/sh reports "bemenu: command not
+  # found" with bemenu sitting in /run/current-system/sw/bin.
+  #
+  # The list exhausted, screencast.c:185 logs "wlroots: no output found"
+  # and OBS is told the request failed -- which it reports as "Failed to
+  # select source, denied or cancelled by user", in the same second, with
+  # nobody having denied or cancelled anything.
+  #
+  # Naming a chooser explicitly fixes both halves at once. An explicit
+  # chooser_cmd is not subject to the type_mask skip (chooser.c:263-278),
+  # and dmenu is the right TYPE rather than simple: xdpw feeds a dmenu
+  # chooser one line per source -- "Monitor: DP-1 <description>" and
+  # "Window: <title> (<identifier>)" -- so window capture works too, which
+  # slurp could never offer.
+  #
+  # PATH is SET here rather than prefixed, and it is set here rather than on
+  # the unit, because the shim execs a bare `bemenu' and the unit's PATH is
+  # the NixOS module's to own. Setting it means naming everything the shim
+  # reaches for: gnused is in the list because dmenu-shim line 208 shells
+  # out to sed once, to turn a fontconfig "Family:size=N" into Pango's
+  # "Family N". Found by driving this script rather than reading it -- a
+  # PATH of bemenu and the shim alone died with "sed: command not found",
+  # printed nothing, and exited 0, which from the portal's side is
+  # indistinguishable from a user pressing Escape.
+  #
+  # The flags are MENUARGS from dwl/config.h, so this menu is the same
+  # object as Super+d; -l 10 rather than the shim's 5 because a desk with
+  # two monitors and a day's windows overflows five rows.
+  screencast-chooser = pkgs.writeShellScript "dwl-screencast-chooser" ''
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.bemenu
+        packages.utils
+        pkgs.gnused
+      ]
+    }
+    exec dmenu -p 'Share which screen or window?' -l 10 \
+      -c -bw 1 -fn 'Iosevka Nerd Font:size=14' \
+      -nb '#151515' -nf '#b4b4b4' -sb '#ffffff' -sf '#151515'
+  '';
+
   # What runs INSIDE the session, once the compositor is up.
   #
   # This is a separate script and not a few lines of the launcher because
@@ -847,6 +914,13 @@ in
         "wlr"
         "gtk"
       ];
+
+      # wlr.enable alone generates an EMPTY ini, and an empty ini means
+      # xdpw falls back to a chooser list that cannot run on this desktop.
+      # screencast-chooser above records the whole measurement; the short
+      # version is that a screen recording silently found no monitors.
+      wlr.settings.screencast.chooser_type = "dmenu";
+      wlr.settings.screencast.chooser_cmd = "${screencast-chooser}";
     };
 
     # The systemd user target dwl-autostart starts once the compositor is
