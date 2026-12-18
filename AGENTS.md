@@ -135,13 +135,34 @@ When the host and the template drift, the host is right.
   mixer uninitialised read, an OpenBSD swap leak); none is reached by this
   `config.h`.
 
-  **NOT DONE, found by the same comparison: `slstatus/config.def.h` is not
-  upstream's.** It holds a stale copy of the X11 branch's own config —
-  Tokyo Night `status2d` escapes, `Muted` as a word, and the hardcoded
-  `%Y年%m月%d日` clock — all three of which this branch deliberately
-  removed from `config.h`. It is the ONE file that stops the vendored tree
-  from matching `614c275` exactly, it contradicts the rule above it, and
-  nothing compiles it, so it misleads a reader and nothing else.
+  **`slstatus/config.def.h` was the one file that broke the match, and it
+  is upstream's again.** It had held a stale copy of the X11 branch's own
+  config — Tokyo Night `status2d` escapes, `Muted` as a word, the
+  hardcoded `%Y年%m月%d日` clock — all three of which this branch
+  deliberately removed from `config.h`. Restoring it was measured, not
+  assumed to be free: the Makefile's `config.h:` rule copies
+  `config.def.h` only when `config.h` is ABSENT, `clean` does not remove
+  `config.h`, and `slstatus/config.h` is TRACKED, so no compiler here ever
+  reads the file. The proof is that the restore moved the derivation
+  (`wddc63ay…` → `rxwvg213…`, because `src` is the whole directory) and
+  left `bin/slstatus` byte-identical at sha256 `d72ba94c…`. There was no
+  revision to choose either: upstream has not touched `config.def.h` since
+  `af508f0`, which predates the 1.1 tag, so it is the same file at the
+  tag, at `614c275` and at master. With it back, the vendored tree with
+  both patches reversed differs from `614c275` in exactly ONE file —
+  `config.h`, which upstream does not ship at all (33 files there, 34
+  here). Build it by hand with `config.h` deleted and upstream's default
+  compiles clean under `-pedantic -Wall -Wextra` and links no X.
+
+  **A file no compiler reads still costs a rebuild.** That same restore
+  changed no closure — `nix store diff-closures` between the two
+  `nixos-btw` toplevels prints nothing, and their path-NAME sets are
+  identical — and still rewrote 33 store paths, every one of them a path
+  that embeds slstatus' own: the binary, `dwl-session` and its desktop
+  entry, `system-path`, `etc`, `set-environment`, the dbus and polkit
+  units with their restart triggers, and both system variants (the
+  `japanese` specialisation doubles most of them). `src` is the working
+  tree, so editing a comment is editing the derivation.
 
 - **`dwl` needs `__structuredAttrs`.** Its make flags carry spaces
   (`XLIBS="xcb xcb-icccm"`); without it the attr is split on whitespace
