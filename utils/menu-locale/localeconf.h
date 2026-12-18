@@ -12,7 +12,7 @@
 /* Non-zero if s is shaped like a locale name: non-empty, shorter than
  * LOCALE_MAX, and built only from the characters glibc allows in one.
  * This is the gate in front of the file write -- the selection comes back
- * from dmenu, which is to say from whatever the user typed. */
+ * from the menu, which is to say from whatever the user typed. */
 int locale_valid(const char *s);
 
 /* gettext's LANGUAGE priority list for a locale:

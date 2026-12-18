@@ -4,17 +4,17 @@
 #
 # What it provides:
 #
-#   * Tools:    dwl (+ bar, snail, dwindle), foot, bemenu behind the dmenu
+#   * Tools:    dwl (+ bar, snail, dwindle), foot, bemenu behind the menu
 #               shim, slstatus (fed into dwl's bar with -s)
-#   * Utils:    battery-notify, brightness-notify, dmenu-session,
-#               dmenu-cpupower, dmenu-clip, dmenu-clipd
+#   * Utils:    battery-notify, brightness-notify, menu-session,
+#               menu-cpupower, menu-clip, menu-clipd
 #   * Session:  dunst, clipboard daemon, polkit agent, fcitx5 (mozc),
 #               battery monitor loop, slstatus supervisor loop --
 #               all started by dwl-autostart, handed to `dwl -s'
 #   * Desktop:  thunar, brave, grim+slurp, swaybg, swaylock,
 #               brightnessctl, wl-clipboard, pactl ...
 #   * System:   br/abnt2 keyboard, backlight udev rules,
-#               power-profiles-daemon (for dmenu-cpupower), bluetooth,
+#               power-profiles-daemon (for menu-cpupower), bluetooth,
 #               PipeWire audio, NetworkManager, CJK/Nerd fonts
 #
 # Login: Ly, on tty1, themed to the symbiote palette, with dwl as its
@@ -178,7 +178,7 @@ let
   #
   # Installed AS `swaylock', with pkgs.swaylock itself left out of
   # systemPackages -- two packages offering the same bin/ name collide.
-  # dmenu-session and swayidle both spawn `swaylock' by name and neither has
+  # menu-session and swayidle both spawn `swaylock' by name and neither has
   # to learn about any of this, and a `swaylock' typed by hand is themed
   # too. "$@" is last, so a flag passed by hand still wins.
   swaylock-themed = pkgs.writeShellScriptBin "swaylock" ''
@@ -276,8 +276,8 @@ let
     dir="''${XDG_PICTURES_DIR:-$HOME/Pictures}/screenshots"
     file="$dir/$(${pkgs.coreutils}/bin/date +%Y-%m-%d_%H-%M-%S).png"
 
-    # 9005 continues the series the C utilities keep: dmenu-cpupower is
-    # 9003, dmenu-locale 9004, brightness-notify 9101. Two shots in a row
+    # 9005 continues the series the C utilities keep: menu-cpupower is
+    # 9003, menu-locale 9004, brightness-notify 9101. Two shots in a row
     # update one notification instead of stacking.
     notify() { ${pkgs.libnotify}/bin/notify-send -r 9005 "$@"; }
 
@@ -369,7 +369,7 @@ let
   # PATH is SET here rather than prefixed, and it is set here rather than on
   # the unit, because the shim execs a bare `bemenu' and the unit's PATH is
   # the NixOS module's to own. Setting it means naming everything the shim
-  # reaches for: gnused is in the list because dmenu-shim line 208 shells
+  # reaches for: gnused is in the list because menu-shim line 209 shells
   # out to sed once, to turn a fontconfig "Family:size=N" into Pango's
   # "Family N". Found by driving this script rather than reading it -- a
   # PATH of bemenu and the shim alone died with "sed: command not found",
@@ -387,7 +387,7 @@ let
         pkgs.gnused
       ]
     }
-    exec dmenu -p 'Share which screen or window?' -l 10 \
+    exec menu -p 'Share which screen or window?' -l 10 \
       -c -bw 1 -fn 'Iosevka Nerd Font:size=14' \
       -nb '#151515' -nf '#b4b4b4' -sb '#ffffff' -sf '#151515'
   '';
@@ -428,7 +428,7 @@ let
 
     start_daemon ${pkgs.lxsession}/bin/lxpolkit
     start_daemon ${config.i18n.inputMethod.package}/bin/fcitx5 -d
-    start_daemon ${packages.utils}/bin/dmenu-clipd
+    start_daemon ${packages.utils}/bin/menu-clipd
     start_daemon ${pkgs.dunst}/bin/dunst
     ${lib.optionalString (cfg.wallpaper != null) ''
       # Wallpaper. swaybg replaces feh, and it is a daemon rather than a
@@ -483,10 +483,10 @@ let
   #     passed below and still accepted: it selects what is now the only
   #     behaviour. config.h and the locale patch are untouched by this.
   dwl-session = pkgs.writeShellScriptBin "dwl-session" ''
-    # Interface language for THIS session, written by dmenu-locale. Read
+    # Interface language for THIS session, written by menu-locale. Read
     # first, so everything below inherits it: dwl, the daemons it starts
     # through -s, and every program dwl ever spawns. A running session
-    # keeps the environment it started with, which is why dmenu-locale asks
+    # keeps the environment it started with, which is why menu-locale asks
     # for a logout rather than pretending to apply the change live.
     #
     # Plain `KEY=value' lines, the shape of /etc/locale.conf, and NOT
@@ -721,16 +721,16 @@ in
       [
         dwl-session # session launcher (sets the env, execs dwl -s)
 
-        packages.utils # includes the dmenu->bemenu shim, installed as `dmenu'
+        packages.utils # includes the dmenu->bemenu shim, installed as `menu'
         packages.slstatus # fed into dwl's bar with -s; links no X library
         packages.dwl
         foot # terminal (Super+Return)
-        # bemenu: the menu the dmenu shim execs. It is here and not wmenu
+        # bemenu: the program the menu shim execs. It is here and not wmenu
         # because dwl/config.h passes `-c' and `-bw 1' on every menu and
         # wmenu honours neither -- it has no geometry options at all, so
         # Super+d opened a full-width strip along the top edge instead of a
         # centred box. bemenu has dmenu's own geometry and border flags.
-        # utils/dmenu-shim/dmenu holds the whole translation.
+        # utils/menu-shim/menu holds the whole translation.
         bemenu
 
         # session daemons & helpers referenced above or by keybinds
@@ -749,7 +749,7 @@ in
         screenshot
         swaybg # wallpaper (a layer-shell surface, held by the daemon)
         swayidle # idle timer
-        # The lock screen dmenu-session and swayidle spawn, as `swaylock'.
+        # The lock screen menu-session and swayidle spawn, as `swaylock'.
         # pkgs.swaylock is NOT here: the wrapper carries its name, and the
         # theme with it. See swaylock-themed above.
         swaylock-themed
@@ -761,8 +761,8 @@ in
         # clamp. See hosts/nixos-btw/autostart.sh.
         wlrctl
         brightnessctl # brightness engine used by brightness-notify
-        # wl-clipboard: `wl-copy' is what dmenu-clip restores through, and
-        # `wl-paste --watch' IS dmenu-clipd's watcher -- the daemon execs
+        # wl-clipboard: `wl-copy' is what menu-clip restores through, and
+        # `wl-paste --watch' IS menu-clipd's watcher -- the daemon execs
         # it. Not optional on this branch.
         wl-clipboard
         pulseaudio # provides pactl for the volume media keys
@@ -772,7 +772,7 @@ in
         # applications bound in dwl/config.h
         brave
 
-        # gtk-launch: dmenu_run_desktop pipes the selection into it, so
+        # gtk-launch: menu-run-desktop pipes the selection into it, so
         # Super+d lists applications and launches nothing without this.
         gtk3
 
@@ -1014,7 +1014,7 @@ in
       clock = "%Y-%m-%d %H:%M";
     };
 
-    # The lock screen's PAM stack. dmenu-session locks with swaylock, and
+    # The lock screen's PAM stack. menu-session locks with swaylock, and
     # swaylock authenticates against the PAM service named "swaylock" --
     # the name is baked into the binary, exactly as "i3lock" was on the X11
     # branch. NixOS declares that service but gates it on this option, so
@@ -1430,12 +1430,12 @@ in
     # service. `localectl set-locale' cannot change it, and no settings
     # panel can either: /etc/locale.conf is a symlink into the store. The
     # two switches that do work are the english specialisation below, which
-    # moves the whole system, and dmenu-locale, which moves one user session
+    # moves the whole system, and menu-locale, which moves one user session
     # (see the launcher at the top of this file).
     i18n.defaultLocale = lib.mkDefault "ja_JP.UTF-8";
     #
     # The locales glibc generates, and therefore the whole list that
-    # dmenu-locale can offer: the interface language is a choice between
+    # menu-locale can offer: the interface language is a choice between
     # these, made per session, with no rebuild.
     #
     # Measured rather than guessed -- the four below against these seven:
@@ -1573,7 +1573,7 @@ in
     # Noto Sans CJK is the interface font: it covers Latin and CJK in one
     # family, which a Japanese-first desktop needs everywhere and not just in
     # the tag names. WHICH face of it -- JP, SC, TC, HK, KR -- is decided per
-    # session by the fontconfig rules below, from the locale dmenu-locale
+    # session by the fontconfig rules below, from the locale menu-locale
     # wrote. That is also why the GTK font above is the generic `Sans' and
     # not a family by name: a pinned family is a pinned set of glyphs, and
     # fontconfig cannot steer what the application has already decided.
@@ -1599,7 +1599,7 @@ in
       emoji = [ "Noto Color Emoji" ];
     };
 
-    # Han unification, and the one thing dmenu-locale cannot fix by itself.
+    # Han unification, and the one thing menu-locale cannot fix by itself.
     #
     # 国, 漢, 直: Japanese and Simplified Chinese write these with the same
     # Unicode codepoints and different strokes. A font answers for one of
@@ -1612,7 +1612,7 @@ in
     #
     # fontconfig already knows which language is being rendered:
     # FcDefaultSubstitute() fills `lang' in from LC_CTYPE, which is what
-    # dmenu-locale sets. So the rule is keyed on it, and it follows the
+    # menu-locale sets. So the rule is keyed on it, and it follows the
     # session with no rebuild and nothing else to configure.
     #
     # Two things about the shape of these rules, both of them found by
@@ -1720,7 +1720,7 @@ in
     # brightness-notify). Add your user to those groups!
     services.udev.extraRules = backlightUdevRules;
 
-    # CPU profile switching for dmenu-cpupower (Super+p).
+    # CPU profile switching for menu-cpupower (Super+p).
     services.power-profiles-daemon.enable = lib.mkDefault true;
     # power-profiles-daemon learns AC-or-battery from UPower alone
     # (org.freedesktop.UPower "OnBattery", proxied with DO_NOT_AUTO_START)

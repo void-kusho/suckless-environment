@@ -33,7 +33,7 @@ if wlr-randr | grep -q '^DP-1 '; then
             --output DP-1 --mode 1920x1080@180Hz --pos 1920,0
 
   # Pointer onto the right-hand monitor, so dwl selects it at startup and
-  # the first dmenu and the first window land where you are looking.
+  # the first menu and the first window land where you are looking.
   #
   # A deliberate over-move, not a coordinate: wlrctl speaks the
   # virtual-pointer protocol, whose motion is RELATIVE, so there is no

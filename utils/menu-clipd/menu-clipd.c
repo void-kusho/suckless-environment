@@ -78,7 +78,7 @@ acquire_lock(const char *dir)
 
 	if (flock(lock_fd, LOCK_EX | LOCK_NB) < 0) {
 		if (errno == EWOULDBLOCK)
-			die("dmenu-clipd: already running");
+			die("menu-clipd: already running");
 		die("flock:");
 	}
 }

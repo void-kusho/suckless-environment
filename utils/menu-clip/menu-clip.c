@@ -9,7 +9,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "../common/dmenu.h"
+#include "../common/menu.h"
 #include "../common/util.h"
 #include "config.h"
 
@@ -114,7 +114,7 @@ main(int argc, char *argv[])
 	struct stat st;
 	struct entry entries[MAX_ENTRIES];
 	int count, i, ret;
-	DmenuCtx *ctx;
+	MenuCtx *ctx;
 	char *sel;
 
 	(void)argc;
@@ -163,15 +163,15 @@ main(int argc, char *argv[])
 
 	qsort(entries, count, sizeof(struct entry), cmp_mtime_desc);
 
-	ctx = dmenu_open("clipboard", 10, argv + 1);
+	ctx = menu_open("clipboard", 10, argv + 1);
 	if (!ctx)
-		die("dmenu_open:");
+		die("menu_open:");
 
 	for (i = 0; i < count; i++)
-		dmenu_write(ctx, entries[i].preview);
+		menu_write(ctx, entries[i].preview);
 
-	sel = dmenu_read(ctx);
-	dmenu_close(ctx);
+	sel = menu_read(ctx);
+	menu_close(ctx);
 
 	if (!sel)
 		return 0;

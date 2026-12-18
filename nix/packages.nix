@@ -82,13 +82,13 @@ in
     buildInputs = [ ];
   };
 
-  # Custom C utilities: battery-notify, brightness-notify, dmenu-session,
-  # dmenu-cpupower, dmenu-clip, dmenu-clipd. Built by utils/Makefile.
+  # Custom C utilities: battery-notify, brightness-notify, menu-session,
+  # menu-cpupower, menu-clip, menu-clipd. Built by utils/Makefile.
   utils = mkSuckless {
     name = "suckless-utils";
     version = "1.0";
     src = ../utils;
-    # No buildInputs at all on this branch. dmenu-clipd was the only util
+    # No buildInputs at all on this branch. menu-clipd was the only util
     # that linked anything beyond libc, and it watched the X11 selection
     # through XFixes; it now execs `wl-paste --watch', so the X libraries
     # are gone and nothing replaced them -- wl-clipboard is a runtime
@@ -97,8 +97,8 @@ in
 
     # `make test' runs here, so `nix flake check' covers the three suites in
     # utils/tests rather than trusting that someone ran them by hand. They
-    # need no X and no display: test-dmenu drives the pipe protocol and
-    # expects the NULL that a dmenu with nowhere to draw returns.
+    # need no X and no display: test-menu drives the pipe protocol and
+    # expects the NULL that a menu with nowhere to draw returns.
     doCheck = true;
   };
 }

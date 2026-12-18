@@ -77,7 +77,7 @@ stdenv.mkDerivation {
 
   # ...and the seatbelt for the same bug. If a binary that was not built
   # here ever reaches the store again, fail loudly at build time instead of
-  # quietly at someone's login. Shell scripts (the dmenu shim, dmenu_run)
+  # quietly at someone's login. Shell scripts (the bemenu shim, menu-run-desktop)
   # have no interpreter to print and are skipped.
   postFixup = ''
     foreign=""

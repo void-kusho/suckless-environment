@@ -427,7 +427,7 @@
   # works as-is, because the locale is generated either way.
   #
   # And for this user's own session, neither is needed: Super+i
-  # (dmenu-locale) writes ~/.config/suckless/locale, the dwl launcher reads
+  # (menu-locale) writes ~/.config/suckless/locale, the dwl launcher reads
   # it at the next login, and it reaches any locale in
   # i18n.supportedLocales without root or a rebuild. The specialisation is
   # for the SYSTEM -- the Ly greeter, the TTYs, the services -- which no

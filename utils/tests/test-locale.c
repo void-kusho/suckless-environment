@@ -7,7 +7,7 @@
 #include <unistd.h>
 
 #include "../common/util.h"
-#include "../dmenu-locale/localeconf.h"
+#include "../menu-locale/localeconf.h"
 
 static int failures = 0;
 static int passes = 0;
@@ -24,7 +24,7 @@ check(const char *name, int ok, const char *reason)
 	}
 }
 
-/* Test 1: a locale name is accepted, and the things dmenu can hand back
+/* Test 1: a locale name is accepted, and the things the menu can hand back
  * instead of one are not. The shell metacharacters matter: this is the
  * gate in front of a file write. */
 static void

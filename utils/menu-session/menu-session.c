@@ -4,21 +4,21 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "../common/dmenu.h"
+#include "../common/menu.h"
 #include "../common/util.h"
 
 static int
 confirm(const char *prompt, char *const extra_argv[])
 {
-	DmenuCtx *ctx;
+	MenuCtx *ctx;
 	char *sel;
 	int yes;
 
-	ctx = dmenu_open(prompt, 2, extra_argv);
-	dmenu_write(ctx, "no");
-	dmenu_write(ctx, "yes");
-	sel = dmenu_read(ctx);
-	dmenu_close(ctx);
+	ctx = menu_open(prompt, 2, extra_argv);
+	menu_write(ctx, "no");
+	menu_write(ctx, "yes");
+	sel = menu_read(ctx);
+	menu_close(ctx);
 
 	yes = (sel && strcmp(sel, "yes") == 0);
 	free(sel);
@@ -79,7 +79,7 @@ static void
 action_logout(char *const extra_argv[])
 {
 	const char *kill_slstatus[] = { "pkill", "-x", "slstatus", NULL };
-	const char *kill_clipd[] = { "pkill", "-x", "dmenu-clipd", NULL };
+	const char *kill_clipd[] = { "pkill", "-x", "menu-clipd", NULL };
 	const char *kill_wlpaste[] = { "pkill", "-x", "wl-paste", NULL };
 	const char *kill_dunst[] = { "pkill", "-x", "dunst", NULL };
 	const char *kill_dwl[] = { "pkill", "-x", "dwl", NULL };
@@ -90,9 +90,9 @@ action_logout(char *const extra_argv[])
 	/* Kill daemons in order, dwl LAST: it is the session leader, and
 	 * when the compositor exits every Wayland client loses its socket.
 	 *
-	 * wl-paste is named explicitly because dmenu-clipd EXECS it -- the
+	 * wl-paste is named explicitly because menu-clipd EXECS it -- the
 	 * daemon becomes wl-paste, so after startup there is no process
-	 * called dmenu-clipd left to signal. Killing only the old name left
+	 * called menu-clipd left to signal. Killing only the old name left
 	 * a clipboard watcher behind on every logout. */
 	exec_wait(kill_slstatus);
 	exec_wait(kill_clipd);
@@ -139,20 +139,20 @@ action_shutdown(char *const extra_argv[])
 int
 main(int argc, char *argv[])
 {
-	DmenuCtx *ctx;
+	MenuCtx *ctx;
 	char *sel;
 
 	(void)argc;
 	argv0 = argv[0];
 	setup_sigchld();
 
-	ctx = dmenu_open("session", 4, argv + 1);
-	dmenu_write(ctx, "logout");
-	dmenu_write(ctx, "lock");
-	dmenu_write(ctx, "reboot");
-	dmenu_write(ctx, "shutdown");
-	sel = dmenu_read(ctx);
-	dmenu_close(ctx);
+	ctx = menu_open("session", 4, argv + 1);
+	menu_write(ctx, "logout");
+	menu_write(ctx, "lock");
+	menu_write(ctx, "reboot");
+	menu_write(ctx, "shutdown");
+	sel = menu_read(ctx);
+	menu_close(ctx);
 
 	if (!sel)
 		return 0;

@@ -1,15 +1,16 @@
 #!/bin/sh
 # dmenu(1) -> bemenu(1), for the Wayland session.
 #
-# utils/common/dmenu.c execs the literal name "dmenu" and speaks dmenu's
+# utils/common/menu.c execs the literal name "menu" and speaks dmenu's
 # flags, and dwl/config.h passes dmenu's geometry and colour flags. bemenu
 # reads items from stdin and prints the selection to stdout exactly as
 # dmenu does, so the only difference between them is the spelling of the
 # options. That is this file, and it is why none of the C utilities had to
 # change.
 #
-# Installed as $PREFIX/bin/dmenu by utils/Makefile. The X11 dmenu package is
-# NOT installed on this branch, so nothing shadows it.
+# Installed as $PREFIX/bin/menu by utils/Makefile. The X11 dmenu package is
+# NOT installed on this branch, and nothing else in the closure ships a
+# binary called `menu', so nothing shadows it.
 #
 # WHY bemenu AND NOT wmenu. This shim drove wmenu 0.2.0 until someone
 # looked at the menu. wmenu is a layer-shell surface anchored to a screen
@@ -57,7 +58,7 @@
 # THE COLOURS DO NOT PASS THROUGH ONE FOR ONE. dmenu paints four colours;
 # bemenu paints fourteen, and every slot this file leaves unset keeps
 # bemenu's own default, which is a blue that belongs to no palette here.
-# Three of those slots are on screen in every menu: the title (each dmenu-*
+# Three of those slots are on screen in every menu: the title (each menu-*
 # utility passes -p), the filter (the text you type), and the cursor. So
 # each dmenu colour is fanned out over every bemenu slot it covers:
 #
@@ -72,7 +73,7 @@
 # place this file does not simply translate. dmenu's inlinePrompt patch has
 # a scheme of its own for the prompt and artix sets it equal to SchemeNorm,
 # so the prompt is drawn in body text and reads as the first item of the
-# list rather than as the question. Every dmenu-* utility here asks a real
+# list rather than as the question. Every menu-* utility here asks a real
 # question -- "session", "clipboard", "language: ja_JP.UTF-8" -- and the
 # four colours dwl passes leave exactly one way to say so without inventing
 # a fifth: draw it in the emblem's white, on the normal background. No
@@ -101,8 +102,8 @@ set -eu
 # DEFAULTS. On X11 these were compiled into dmenu/config.h, which this
 # branch does not build, so they have to live here instead.
 #
-#   lines=5     dmenu/config.h's `lines = 5'. Every dmenu-* utility passes
-#               its own -l, but dmenu_run_desktop passes none, and without
+#   lines=5     dmenu/config.h's `lines = 5'. Every menu-* utility passes
+#               its own -l, but menu-run-desktop passes none, and without
 #               this the application list is a single horizontal row of
 #               names -- which is exactly what the top of the screen showed
 #               while this shim drove wmenu.
@@ -115,7 +116,7 @@ set -eu
 #               not the typical one. Both monitors this desktop drives are
 #               1920 wide (dwl/config.h monrules), where 0.4 is 768 px --
 #               above the 500 px floor on purpose. The binding case is
-#               dmenu-locale: bemenu indents every row of a vertical list
+#               menu-locale: bemenu indents every row of a vertical list
 #               by the title's width, exactly as dmenu does (dmenu.c,
 #               drawmenu: `drawitem(item, x, y += bh, mw - x)' with x past
 #               promptw), so its prompt "language: ja_JP.UTF-8" and its
@@ -175,7 +176,7 @@ set -- "$@" -l "$lines"
 if [ "$lines" -gt 0 ] 2>/dev/null; then set -- "$@" --fixed-height; fi
 # -p is passed even when EMPTY, and that is not a no-op: bemenu titles its
 # own menu "bemenu" when nothing else does, and draws that title in the
-# filter row. dmenu_run_desktop passes no prompt, so Super+d opened a
+# filter row. menu-run-desktop passes no prompt, so Super+d opened a
 # centred box with the word "bemenu" sitting in it. An empty title clears
 # it, and an empty title is what dmenu with no -p looks like.
 set -- "$@" -p "$prompt"

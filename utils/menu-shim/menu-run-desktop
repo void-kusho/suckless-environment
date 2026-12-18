@@ -1,6 +1,6 @@
 #!/bin/sh
 
-# Run the .desktop entry dmenu_path_desktop listed and dmenu selected.
+# Run the .desktop entry menu-path-desktop listed and the menu selected.
 #
 # gtk-launch takes exactly ONE argument -- the entry's name -- and reads
 # anything after it as a file or URI to hand the application. `xargs' with
@@ -17,6 +17,6 @@
 # the selection simply did nothing.
 #
 # `read' takes the line whole. IFS= keeps a leading or trailing space in a
-# name, and failing the read when dmenu was dismissed with Escape is the
+# name, and failing the read when the menu was dismissed with Escape is the
 # point: `xargs' would run gtk-launch once with no argument at all.
-dmenu_path_desktop | dmenu "$@" | { IFS= read -r entry && exec gtk-launch "$entry"; } &
+menu-path-desktop | menu "$@" | { IFS= read -r entry && exec gtk-launch "$entry"; } &

@@ -5,12 +5,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "../common/dmenu.h"
+#include "../common/menu.h"
 #include "../common/util.h"
 #include "localeconf.h"
 
 /* notify-send replace-id: picking twice updates one notification instead
- * of stacking two. battery-notify holds 9001 and 9002, dmenu-cpupower
+ * of stacking two. battery-notify holds 9001 and 9002, menu-cpupower
  * 9003, brightness-notify 9101. */
 #define REPLACE_ID "9004"
 
@@ -19,7 +19,7 @@
  * i18n.supportedLocales will ever be asked to generate here. */
 #define LIST_MAX 8192
 
-/* Menu entries, and the cap on the vertical list dmenu draws. */
+/* Menu entries, and the cap on the vertical list the menu draws. */
 #define ENTRIES_MAX 64
 
 /* The entry that deletes the file rather than writing one. Not a locale
@@ -54,7 +54,7 @@ notify(const char *urgency, const char *body)
 	exec_detach(cmd);
 }
 
-/* Read the whole of a command's stdout. dmenu-cpupower reads once and is
+/* Read the whole of a command's stdout. menu-cpupower reads once and is
  * right to: `powerprofilesctl get' prints one short line. `locale -a'
  * prints hundreds, and a single read() returns a pipe buffer, not an
  * output -- so this loops until EOF. */
@@ -145,7 +145,7 @@ label_for(const char *name)
 int
 main(int argc, char *argv[])
 {
-	DmenuCtx *ctx;
+	MenuCtx *ctx;
 	char list[LIST_MAX];
 	char *names[ENTRIES_MAX];
 	char path[4096];
@@ -189,18 +189,18 @@ main(int argc, char *argv[])
 	if (lines > ENTRIES_MAX)
 		lines = ENTRIES_MAX;
 
-	ctx = dmenu_open(prompt, lines, argv + 1);
+	ctx = menu_open(prompt, lines, argv + 1);
 	for (i = 0; i < count; i++) {
 		label = label_for(names[i]);
 		if (label)
 			snprintf(entry, sizeof(entry), "%s %s", names[i], label);
 		else
 			snprintf(entry, sizeof(entry), "%s", names[i]);
-		dmenu_write(ctx, entry);
+		menu_write(ctx, entry);
 	}
-	dmenu_write(ctx, ENTRY_DEFAULT);
-	sel = dmenu_read(ctx);
-	dmenu_close(ctx);
+	menu_write(ctx, ENTRY_DEFAULT);
+	sel = menu_read(ctx);
+	menu_close(ctx);
 
 	if (!sel)
 		return 0;
@@ -222,7 +222,7 @@ main(int argc, char *argv[])
 	if ((space = strchr(sel, ' ')))
 		*space = '\0';
 
-	/* Whitelist, like dmenu-cpupower: dmenu returns whatever was typed,
+	/* Whitelist, like menu-cpupower: the menu returns whatever was typed,
 	 * and a locale that was never generated is a session that logs in
 	 * with LANG set to nothing glibc knows. */
 	for (i = 0; i < count; i++) {

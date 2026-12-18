@@ -83,7 +83,7 @@ exec_wait(const char *const argv[])
 	 * that call then fails with ECHILD leaving `status' uninitialized,
 	 * so the exit code returned is whatever was on the stack.
 	 *
-	 * dmenu-session reads this return value to decide whether a lock
+	 * menu-session reads this return value to decide whether a lock
 	 * screen is already up: garbage there means the screen silently
 	 * fails to lock, some of the time. The mask is restored in the
 	 * child before exec, since it survives execve. */

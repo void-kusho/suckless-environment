@@ -5,7 +5,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "../common/dmenu.h"
+#include "../common/menu.h"
 #include "../common/util.h"
 
 /* notify-send replace-id: switching twice updates one notification
@@ -69,7 +69,7 @@ capture_stdout(const char *const argv[], char *buf, size_t bufsz)
 int
 main(int argc, char *argv[])
 {
-	DmenuCtx *ctx;
+	MenuCtx *ctx;
 	char *sel;
 	char current[64];
 	char prompt[80];
@@ -86,12 +86,12 @@ main(int argc, char *argv[])
 
 	snprintf(prompt, sizeof(prompt), "cpu: %s", current);
 
-	ctx = dmenu_open(prompt, 3, argv + 1);
-	dmenu_write(ctx, "performance");
-	dmenu_write(ctx, "balanced");
-	dmenu_write(ctx, "power-saver");
-	sel = dmenu_read(ctx);
-	dmenu_close(ctx);
+	ctx = menu_open(prompt, 3, argv + 1);
+	menu_write(ctx, "performance");
+	menu_write(ctx, "balanced");
+	menu_write(ctx, "power-saver");
+	sel = menu_read(ctx);
+	menu_close(ctx);
 
 	if (!sel)
 		return 0;

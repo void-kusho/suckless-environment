@@ -5,31 +5,33 @@ include config.mk
 
 # Common objects (linked into utility binaries)
 COMMON_OBJ = common/util.o
-DMENU_OBJ  = common/dmenu.o
+MENU_OBJ  = common/menu.o
 
-# Shell utilities installed alongside the binaries. dmenu is the bemenu
-# shim: common/dmenu.c execs the literal name "dmenu", so one must exist on
-# PATH, and on this branch the X11 dmenu package is not installed.
-SCRIPTS = dmenu-shim/dmenu dmenu-shim/dmenu_path_desktop \
-          dmenu-shim/dmenu_run_desktop
+# Shell utilities installed alongside the binaries. `menu' is the bemenu
+# shim: common/menu.c execs that literal name, so one must exist on PATH.
+# It speaks dmenu's flags because these utilities were written against
+# dmenu, but the X11 dmenu package is not installed on this branch and the
+# program underneath is bemenu.
+SCRIPTS = menu-shim/menu menu-shim/menu-path-desktop \
+          menu-shim/menu-run-desktop
 
 # Utility binaries - populated as phases add utilities
 BINS = battery-notify/battery-notify brightness-notify/brightness-notify \
-       dmenu-session/dmenu-session \
-       dmenu-cpupower/dmenu-cpupower dmenu-clip/dmenu-clip \
-       dmenu-clipd/dmenu-clipd dmenu-locale/dmenu-locale
+       menu-session/menu-session \
+       menu-cpupower/menu-cpupower menu-clip/menu-clip \
+       menu-clipd/menu-clipd menu-locale/menu-locale
 
-# dmenu-locale keeps its locale-file logic in a translation unit of its
+# menu-locale keeps its locale-file logic in a translation unit of its
 # own, so tests/test-locale.c can link the same code the binary runs.
-LOCALE_OBJ = dmenu-locale/localeconf.o
+LOCALE_OBJ = menu-locale/localeconf.o
 
-all: $(COMMON_OBJ) $(DMENU_OBJ) $(BINS)
+all: $(COMMON_OBJ) $(MENU_OBJ) $(BINS)
 
 # Compilation rules for common/ subdirectory
 common/util.o: common/util.c common/util.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-common/dmenu.o: common/dmenu.c common/dmenu.h common/util.h
+common/menu.o: common/menu.c common/menu.h common/util.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
 # battery-notify
@@ -46,58 +48,58 @@ brightness-notify/brightness-notify: brightness-notify/brightness-notify.o $(COM
 brightness-notify/brightness-notify.o: brightness-notify/brightness-notify.c brightness-notify/config.h common/util.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-# dmenu-session
-dmenu-session/dmenu-session: dmenu-session/dmenu-session.o $(COMMON_OBJ) $(DMENU_OBJ)
+# menu-session
+menu-session/menu-session: menu-session/menu-session.o $(COMMON_OBJ) $(MENU_OBJ)
 	$(CC) -o $@ $(LDFLAGS) $^
 
-dmenu-session/dmenu-session.o: dmenu-session/dmenu-session.c common/util.h common/dmenu.h
+menu-session/menu-session.o: menu-session/menu-session.c common/util.h common/menu.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-# dmenu-cpupower
-dmenu-cpupower/dmenu-cpupower: dmenu-cpupower/dmenu-cpupower.o $(COMMON_OBJ) $(DMENU_OBJ)
+# menu-cpupower
+menu-cpupower/menu-cpupower: menu-cpupower/menu-cpupower.o $(COMMON_OBJ) $(MENU_OBJ)
 	$(CC) -o $@ $(LDFLAGS) $^
 
-dmenu-cpupower/dmenu-cpupower.o: dmenu-cpupower/dmenu-cpupower.c common/util.h common/dmenu.h
+menu-cpupower/menu-cpupower.o: menu-cpupower/menu-cpupower.c common/util.h common/menu.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-# dmenu-clip
-dmenu-clip/dmenu-clip: dmenu-clip/dmenu-clip.o $(COMMON_OBJ) $(DMENU_OBJ)
+# menu-clip
+menu-clip/menu-clip: menu-clip/menu-clip.o $(COMMON_OBJ) $(MENU_OBJ)
 	$(CC) -o $@ $(LDFLAGS) $^
 
-dmenu-clip/dmenu-clip.o: dmenu-clip/dmenu-clip.c dmenu-clip/config.h common/util.h common/dmenu.h
+menu-clip/menu-clip.o: menu-clip/menu-clip.c menu-clip/config.h common/util.h common/menu.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-# dmenu-clipd -- clipboard daemon. No X11 libraries any more: it watches
+# menu-clipd -- clipboard daemon. No X11 libraries any more: it watches
 # the selection by exec'ing `wl-paste --watch', which re-runs this same
 # binary with the "store" argument on every clipboard change.
-dmenu-clipd/dmenu-clipd: dmenu-clipd/dmenu-clipd.o $(COMMON_OBJ)
+menu-clipd/menu-clipd: menu-clipd/menu-clipd.o $(COMMON_OBJ)
 	$(CC) -o $@ $(LDFLAGS) $^
 
-dmenu-clipd/dmenu-clipd.o: dmenu-clipd/dmenu-clipd.c dmenu-clipd/config.h common/util.h
+menu-clipd/menu-clipd.o: menu-clipd/menu-clipd.c menu-clipd/config.h common/util.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-# dmenu-locale
-dmenu-locale/dmenu-locale: dmenu-locale/dmenu-locale.o $(LOCALE_OBJ) $(COMMON_OBJ) $(DMENU_OBJ)
+# menu-locale
+menu-locale/menu-locale: menu-locale/menu-locale.o $(LOCALE_OBJ) $(COMMON_OBJ) $(MENU_OBJ)
 	$(CC) -o $@ $(LDFLAGS) $^
 
-dmenu-locale/dmenu-locale.o: dmenu-locale/dmenu-locale.c dmenu-locale/localeconf.h common/util.h common/dmenu.h
+menu-locale/menu-locale.o: menu-locale/menu-locale.c menu-locale/localeconf.h common/util.h common/menu.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-dmenu-locale/localeconf.o: dmenu-locale/localeconf.c dmenu-locale/localeconf.h
+menu-locale/localeconf.o: menu-locale/localeconf.c menu-locale/localeconf.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
 clean:
-	rm -f $(COMMON_OBJ) $(DMENU_OBJ) $(LOCALE_OBJ)
+	rm -f $(COMMON_OBJ) $(MENU_OBJ) $(LOCALE_OBJ)
 	rm -f $(BINS)
 	rm -f battery-notify/*.o
 	rm -f brightness-notify/*.o
-	rm -f dmenu-session/*.o
-	rm -f dmenu-cpupower/*.o
-	rm -f dmenu-clip/*.o
-	rm -f dmenu-clipd/*.o
-	rm -f dmenu-locale/*.o
-	rm -f test-util test-dmenu test-locale
-	rm -f tests/test-util.o tests/test-dmenu.o tests/test-locale.o
+	rm -f menu-session/*.o
+	rm -f menu-cpupower/*.o
+	rm -f menu-clip/*.o
+	rm -f menu-clipd/*.o
+	rm -f menu-locale/*.o
+	rm -f test-util test-menu test-locale
+	rm -f tests/test-util.o tests/test-menu.o tests/test-locale.o
 
 install: all
 	mkdir -p "$(DESTDIR)$(PREFIX)/bin"
@@ -120,19 +122,19 @@ test-util: tests/test-util.o $(COMMON_OBJ)
 tests/test-util.o: tests/test-util.c common/util.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-test-dmenu: tests/test-dmenu.o $(COMMON_OBJ) $(DMENU_OBJ)
+test-menu: tests/test-menu.o $(COMMON_OBJ) $(MENU_OBJ)
 	$(CC) -o $@ $(LDFLAGS) $^
 
-tests/test-dmenu.o: tests/test-dmenu.c common/dmenu.h common/util.h
+tests/test-menu.o: tests/test-menu.c common/menu.h common/util.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
 test-locale: tests/test-locale.o $(LOCALE_OBJ) $(COMMON_OBJ)
 	$(CC) -o $@ $(LDFLAGS) $^
 
-tests/test-locale.o: tests/test-locale.c dmenu-locale/localeconf.h common/util.h
+tests/test-locale.o: tests/test-locale.c menu-locale/localeconf.h common/util.h
 	$(CC) -o $@ -c $(CFLAGS) $<
 
-test: test-util test-dmenu test-locale
+test: test-util test-menu test-locale
 	./test-util
-	./test-dmenu
+	./test-menu
 	./test-locale

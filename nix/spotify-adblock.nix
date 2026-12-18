@@ -82,7 +82,7 @@
 #
 # The wrapper replaces $out/bin/spotify only. The desktop entry that comes
 # with the package keeps `Exec=spotify %U', which resolves through PATH to
-# whichever spotify is in the profile -- this one -- so dmenu, gtk-launch
+# whichever spotify is in the profile -- this one -- so the menu, gtk-launch
 # and the spotify: URI handler need no change.
 
 {

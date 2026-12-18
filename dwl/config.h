@@ -277,24 +277,25 @@ static const enum libinput_config_tap_button_map button_map = LIBINPUT_CONFIG_TA
 #define SHCMD(cmd) { .v = (const char*[]){ "/bin/sh", "-c", cmd, NULL } }
 
 /* commands */
-/* The dmenu-* utilities are unchanged from the X11 branch: they speak
- * dmenu's pipe protocol and its flags, and utils/dmenu-shim translates
- * those flags to bemenu. So the argument lists below stay byte-comparable
- * with dwm/config.h -- only the colours differ. */
-static const char dmenufont[]   = "Iosevka Nerd Font:size=14";
+/* The menu-* utilities speak dmenu's pipe protocol and its flags -- they
+ * were written against dmenu on the X11 branch -- and utils/menu-shim
+ * translates those flags to bemenu, which is the program that actually
+ * draws. The flag vocabulary below is therefore dmenu's; the binaries it
+ * names are this branch's own. */
+static const char menufont[]    = "Iosevka Nerd Font:size=14";
 static const char col_bg[]      = "#151515";
 static const char col_fg[]      = "#b4b4b4";
 static const char col_sel[]     = "#ffffff";
 static const char col_selfg[]   = "#151515";
 
-#define MENUARGS "-c", "-bw", "1", "-fn", dmenufont, \
+#define MENUARGS "-c", "-bw", "1", "-fn", menufont, \
                  "-nb", col_bg, "-nf", col_fg, "-sb", col_sel, "-sf", col_selfg, NULL
 
-static const char *menucmd[]    = { "dmenu_run_desktop", MENUARGS };
-static const char *clipcmd[]    = { "dmenu-clip",        MENUARGS };
-static const char *cpucmd[]     = { "dmenu-cpupower",    MENUARGS };
-static const char *sessioncmd[] = { "dmenu-session",     MENUARGS };
-static const char *localecmd[]  = { "dmenu-locale",      MENUARGS };
+static const char *menucmd[]    = { "menu-run-desktop", MENUARGS };
+static const char *clipcmd[]    = { "menu-clip",        MENUARGS };
+static const char *cpucmd[]     = { "menu-cpupower",    MENUARGS };
+static const char *sessioncmd[] = { "menu-session",     MENUARGS };
+static const char *localecmd[]  = { "menu-locale",      MENUARGS };
 static const char *termcmd[]    = { "foot", NULL };
 
 static const char *brightnessup[]   = { "brightness-notify", "up", NULL };

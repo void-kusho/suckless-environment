@@ -9,7 +9,7 @@ the commit that made it, so `git log` is the record.
 
 A Wayland suckless desktop — dwl 0.9 (bar, snail, dwindle, adaptive-sync,
 locale, cursor, lockcolor, attachaside),
-foot, bemenu behind a dmenu shim, slstatus 1.1, a C utility suite, Doom
+foot, bemenu behind the `menu` shim, slstatus 1.1, a C utility suite, Doom
 Emacs — declared for **NixOS** as a flake. The compositor IS the display
 server; there is no X server, and XWayland is compiled into dwl for the
 clients that still need one. The editor is Doom Emacs; there is no Neovim,
@@ -26,7 +26,7 @@ them.
 `utils/` are what `nix flake check` proves. `dwm/`, `st/` and `dmenu/` were
 DELETED: they compiled under the gate while installing nothing and reaching
 no session, which is a gate that can fail for a desktop nobody runs.
-`dwl/config.h`, `foot/foot.ini` and `utils/dmenu-shim/dmenu` are where those
+`dwl/config.h`, `foot/foot.ini` and `utils/menu-shim/menu` are where those
 three used to speak from, and `git log` is where they still exist.
 
 ## The gate — run both before saying you are done
@@ -87,7 +87,7 @@ warns about was found by booting or driving the session, not by reading.
 |---|---|---|
 | `dwl/` | the compositor: vendored dwl 0.9, its `config.h`, its nine patches | a host fact |
 | `foot/foot.ini` | the terminal | — |
-| `utils/dmenu-shim/` | `dmenu` → `bemenu` translation, and the two desktop-entry scripts, as shell | C |
+| `utils/menu-shim/` | `menu`, the dmenu-flag → `bemenu` translation, and the two desktop-entry scripts, as shell | C |
 | `nix/module.nix` | the desktop: `programs.suckless-environment`, the `dwl-session` launcher and the `dwl-autostart` script it passes to `dwl -s`, fonts, fcitx5/mozc, Ly, nix-ld, `/etc/xdg` files | a disk, a user, a hostname |
 | `nix/laptop.nix` | the chipset: firmware, microcode, modesetting, VA-API, QuickSync, flatpak portal | same |
 | `nix/lib.nix` | the shared builder for the three Makefiles | tool-specific flags |
@@ -164,12 +164,57 @@ When the host and the template drift, the host is right.
   `japanese` specialisation doubles most of them). `src` is the working
   tree, so editing a comment is editing the derivation.
 
+- **The menu utilities are `menu-*`, and the shim is `menu`: there is no
+  dmenu here to be named after.** They were `dmenu-session`,
+  `dmenu-cpupower`, `dmenu-clip`, `dmenu-clipd`, `dmenu-locale`,
+  `dmenu_run_desktop`, `dmenu_path_desktop` and a shim installed as
+  `dmenu`, which read as an X11 desktop to anyone opening `sw/bin`. The
+  program underneath has been bemenu since the port, the `dmenu/` tree was
+  deleted, and no dmenu derivation is in the closure at all. `menu` was
+  free among all 1150 binaries in `sw/bin` before taking it — check that
+  before renaming into a generic name, not after.
+
+  **The flag vocabulary is still dmenu's, and that is not a leftover.**
+  `utils/common/menu.c` builds a dmenu command line, `dwl/config.h`'s
+  MENUARGS passes dmenu's `-c -bw -fn -nb -nf -sb -sf`, and
+  `utils/menu-shim/menu` translates all of it into bemenu's fourteen
+  slots. Renaming the binaries did not touch that, and the comments that
+  still say "dmenu" about FLAGS are correct where they stand. What changed
+  is only the name of the program being exec'd — one `execvp` in
+  `common/menu.c`, one `SCRIPTS` entry in `utils/Makefile`, one pipeline in
+  `menu-run-desktop`, one `exec` in the portal chooser, and the `pkill -x`
+  guard in `menu-session`.
+
+  **The one part that is NOT cosmetic is the clipboard cache.**
+  `CACHE_DIR_NAME` went from `dmenu-clipboard` to `menu-clipboard` in all
+  four of `menu-clip`'s and `menu-clipd`'s config headers, so an existing
+  `~/.cache/dmenu-clipboard` is orphaned rather than migrated and the
+  history looks empty on the first session after the switch. The daemon's
+  `flock` is `$dir/.lock`, inside that directory, so it moves with it and
+  needs nothing extra. One command fixes a machine that had history:
+
+      mv ~/.cache/dmenu-clipboard ~/.cache/menu-clipboard
+
+  Proved end to end rather than reasoned about: `menu-session` execs
+  `menu` execs `bemenu` (fake `bemenu` on PATH, argv to stderr so every
+  utility saw a cancel); all three test suites pass with `MenuCtx` and
+  `menu_open/write/read/close`; and `Super+d` in the headless VM drew the
+  real centred box with its 1px white border, an empty title, a visible
+  cursor and the actual `.desktop` list — 27,965 pixels changed against
+  the no-menu frame and `#151515` went from 32,159 to 91,852.
+
 - **`dwl` needs `__structuredAttrs`.** Its make flags carry spaces
   (`XLIBS="xcb xcb-icccm"`); without it the attr is split on whitespace
   and `xcb-icccm` arrives as a make goal. `nix/lib.nix` takes a
   `structuredAttrs` argument for exactly this one caller.
-- **`utils/` carries no `config.h` on this branch** — the backends are in
-  the `.c` files. `.gitignore` blocks a `config.h` there. This branch
+- **Only two of `utils/`'s seven carry no `config.h`.** `menu-session`
+  and `menu-cpupower` keep their backends in the `.c` files, and
+  `.gitignore` blocks a `config.h` for those two alone, so the guix
+  branch's generated copies cannot be committed here after a branch
+  switch. The other four — `battery-notify`, `brightness-notify`,
+  `menu-clip`, `menu-clipd` — track a `config.h` AND a `config.def.h`
+  like any suckless tool. This file claimed the blanket version until
+  2026-12-18; `git ls-files 'utils/*/config*'` is the check. This branch
   speaks `systemctl` where `origin/artix` speaks `loginctl`: elogind and
   systemd disagree about who owns the power verbs.
 - **`/etc/bashrc` gets the last word, and it used it three times.**
@@ -229,7 +274,7 @@ When the host and the template drift, the host is right.
   full-width strip along the top edge where the X11 branch has a centred
   box. That is wmenu's only shape, and upstream declined to carry a
   centring patch (codeberg.org/adnano/wmenu issue #68), so the menu is
-  **bemenu** and `utils/dmenu-shim/dmenu` translates into it. Two more
+  **bemenu** and `utils/menu-shim/menu` translates into it. Two more
   settings came back with the centring, and neither is a flag dwl passes:
   `lines = 5` and `min_width = 500` were compiled into `dmenu/config.h`,
   which this branch no longer carries, so they live in the shim as `lines`
@@ -285,7 +330,7 @@ When the host and the template drift, the host is right.
   its hash. There is no `/etc/swaylock` for a module to write, so
   `nix/module.nix` installs a wrapper named `swaylock` in place of
   `pkgs.swaylock` (two packages with the same `bin/` name collide) and
-  `dmenu-session` and swayidle both just spawn `swaylock`. Every one of its
+  `menu-session` and swayidle both just spawn `swaylock`. Every one of its
   thirty colours is set: a slot left alone keeps a default from no palette
   here, exactly as the bemenu prompt did. swaylock also cannot blur —
   `--effect-blur` is swaylock-effects, a fork — so the blurred wallpaper is
@@ -345,7 +390,7 @@ When the host and the template drift, the host is right.
   are measurable without one (`grim -o`, then compare means against a
   no-slurp reference); the border is not.
 - **`pgrep -x` cannot see a wrapped package, and `pgrep -f` sees too much.**
-  `dmenu-session` guarded against a duplicate lock with
+  `menu-session` guarded against a duplicate lock with
   `pgrep -x swaylock`, which could never match: nixpkgs wraps swaylock, so
   the process is `.swaylock-wrapp` — `.swaylock-wrapped` cut to the 15 of
   `TASK_COMM_LEN`, the same trap `start_daemon` records for dunst. The
@@ -459,7 +504,7 @@ When the host and the template drift, the host is right.
   - `slstatus/config.h` again, and `dwl/config.h` with it — the interface
     language. The clock is `%x %H:%M`, the locale's own date order, rather
     than a hardcoded `%Y年%m月%d日`, and `unknown_str` and the muted marker
-    are symbols rather than English words; `Super+i` spawns `dmenu-locale`,
+    are symbols rather than English words; `Super+i` spawns `menu-locale`,
     `incnmaster` moved to `Super+Shift+i` (plus the `localecmd` array), and
     the `translations` table gives the tags and the layout names in the
     session's language. Backed by a C change recorded under each tool's
@@ -601,7 +646,7 @@ When the host and the template drift, the host is right.
   type_mask skip (`chooser.c:263-278`) and is the dmenu TYPE, so windows
   are offered as well as monitors. Its PATH is SET rather than prefixed,
   so everything the shim reaches for has to be named: gnused is in the
-  list because `utils/dmenu-shim/dmenu:208` shells out to `sed` once for
+  list because `utils/menu-shim/menu:209` shells out to `sed` once for
   the font translation, and without it the chooser printed nothing and
   exited 0 -- which from the portal's side is a user pressing Escape.
   Found by DRIVING the script, not reading it. When a Wayland client says

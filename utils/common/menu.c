@@ -5,23 +5,23 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "dmenu.h"
+#include "menu.h"
 #include "util.h"
 
 #define DMENU_BUFSIZ 1024
 
-DmenuCtx *
-dmenu_open(const char *prompt, int lines, char *const extra_argv[])
+MenuCtx *
+menu_open(const char *prompt, int lines, char *const extra_argv[])
 {
-	int to_dmenu[2];
-	int from_dmenu[2];
+	int to_menu[2];
+	int from_menu[2];
 	int extra_count;
 	int base;
 	char **argv;
 	char linesbuf[12];
 	int i;
 	pid_t pid;
-	DmenuCtx *ctx;
+	MenuCtx *ctx;
 
 	/* Count extra argv entries */
 	extra_count = 0;
@@ -29,12 +29,12 @@ dmenu_open(const char *prompt, int lines, char *const extra_argv[])
 		while (extra_argv[extra_count])
 			extra_count++;
 
-	/* Build argv: "dmenu", "-p", prompt, ["-l", N], [extras...], NULL */
+	/* Build argv: "menu", "-p", prompt, ["-l", N], [extras...], NULL */
 	base = 3 + (lines > 0 ? 2 : 0);
 	argv = malloc((base + extra_count + 1) * sizeof(char *));
 	if (!argv)
 		die("malloc:");
-	argv[0] = "dmenu";
+	argv[0] = "menu";
 	argv[1] = "-p";
 	argv[2] = (char *)prompt;
 	if (lines > 0) {
@@ -47,11 +47,11 @@ dmenu_open(const char *prompt, int lines, char *const extra_argv[])
 	argv[base + extra_count] = NULL;
 
 	/* Create two pipes for bidirectional communication */
-	if (pipe(to_dmenu) < 0)
+	if (pipe(to_menu) < 0)
 		die("pipe:");
-	if (pipe(from_dmenu) < 0) {
-		close(to_dmenu[0]);
-		close(to_dmenu[1]);
+	if (pipe(from_menu) < 0) {
+		close(to_menu[0]);
+		close(to_menu[1]);
 		die("pipe:");
 	}
 
@@ -61,34 +61,34 @@ dmenu_open(const char *prompt, int lines, char *const extra_argv[])
 
 	if (pid == 0) {
 		/* Child: redirect stdin/stdout through pipes */
-		close(to_dmenu[1]);
-		close(from_dmenu[0]);
-		dup2(to_dmenu[0], STDIN_FILENO);
-		dup2(from_dmenu[1], STDOUT_FILENO);
-		close(to_dmenu[0]);
-		close(from_dmenu[1]);
-		execvp("dmenu", argv);
+		close(to_menu[1]);
+		close(from_menu[0]);
+		dup2(to_menu[0], STDIN_FILENO);
+		dup2(from_menu[1], STDOUT_FILENO);
+		close(to_menu[0]);
+		close(from_menu[1]);
+		execvp("menu", argv);
 		_exit(127);
 	}
 
 	/* Parent: close unused pipe ends */
-	close(to_dmenu[0]);
-	close(from_dmenu[1]);
+	close(to_menu[0]);
+	close(from_menu[1]);
 
-	ctx = malloc(sizeof(DmenuCtx));
+	ctx = malloc(sizeof(MenuCtx));
 	if (!ctx)
 		die("malloc:");
-	ctx->write = fdopen(to_dmenu[1], "w");
+	ctx->write = fdopen(to_menu[1], "w");
 	if (!ctx->write) {
-		close(to_dmenu[1]);
-		close(from_dmenu[0]);
+		close(to_menu[1]);
+		close(from_menu[0]);
 		free(ctx);
 		die("fdopen:");
 	}
-	ctx->read = fdopen(from_dmenu[0], "r");
+	ctx->read = fdopen(from_menu[0], "r");
 	if (!ctx->read) {
 		fclose(ctx->write);
-		close(from_dmenu[0]);
+		close(from_menu[0]);
 		free(ctx);
 		die("fdopen:");
 	}
@@ -99,18 +99,18 @@ dmenu_open(const char *prompt, int lines, char *const extra_argv[])
 }
 
 void
-dmenu_write(DmenuCtx *ctx, const char *item)
+menu_write(MenuCtx *ctx, const char *item)
 {
 	fprintf(ctx->write, "%s\n", item);
 	fflush(ctx->write);
 }
 
 char *
-dmenu_read(DmenuCtx *ctx)
+menu_read(MenuCtx *ctx)
 {
 	char *buf;
 
-	/* Close write end first to signal EOF to dmenu */
+	/* Close write end first to signal EOF to the menu */
 	if (ctx->write) {
 		fclose(ctx->write);
 		ctx->write = NULL;
@@ -138,7 +138,7 @@ dmenu_read(DmenuCtx *ctx)
 }
 
 void
-dmenu_close(DmenuCtx *ctx)
+menu_close(MenuCtx *ctx)
 {
 	if (ctx->write)
 		fclose(ctx->write);

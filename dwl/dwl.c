@@ -2154,7 +2154,7 @@ killclient(const Arg *arg)
  * very first frame and nothing has to be redrawn.
  *
  * LANGUAGE is gettext's priority list -- "pt_BR:pt:en" -- and its first
- * entry is the interface language, which is what dmenu-locale writes.
+ * entry is the interface language, which is what menu-locale writes.
  * LANG is the fallback for a session that has only that. The match is a
  * PREFIX, so "pt_BR.UTF-8" finds the "pt" row; the last row in config.h
  * has an empty prefix, which matches anything, and is why this always
@@ -2162,7 +2162,7 @@ killclient(const Arg *arg)
  *
  * A running session keeps the environment it started with, so a change of
  * language takes effect at the next login -- the same contract
- * dmenu-locale states when it writes the file.
+ * menu-locale states when it writes the file.
  *
  * This is dwm's localize() unchanged in substance. It works here for the
  * same reason it works there: `tags' is an array of pointers rather than

@@ -3,7 +3,7 @@ Subject: [PATCH] the interface language, per session, in the bar
 
 dwm's locale patch, carried to dwl.  The tag names and the layout symbols
 are chosen at startup from $LANGUAGE (or $LANG), so the bar speaks the
-language dmenu-locale wrote for this session, from its very first frame.
+language menu-locale wrote for this session, from its very first frame.
 
 localize() is dwm's function unchanged in substance, and it transplants
 cleanly for one reason: `tags' is an array of POINTERS rather than of
@@ -39,7 +39,7 @@ declaration would otherwise force a cast that throws away const on every
 assignment, and nothing in dwl writes through those pointers.
 
 A running session keeps the environment it started with, so a change of
-language takes effect at the next login.  That is the contract dmenu-locale
+language takes effect at the next login.  That is the contract menu-locale
 already states when it writes ~/.config/suckless/locale, and the launcher
 in nix/module.nix sources that file before exec'ing dwl.
 
@@ -114,7 +114,7 @@ Applies on top of bar + snail + dwindle + adaptive-sync, against dwl 0.9.
 + * very first frame and nothing has to be redrawn.
 + *
 + * LANGUAGE is gettext's priority list -- "pt_BR:pt:en" -- and its first
-+ * entry is the interface language, which is what dmenu-locale writes.
++ * entry is the interface language, which is what menu-locale writes.
 + * LANG is the fallback for a session that has only that. The match is a
 + * PREFIX, so "pt_BR.UTF-8" finds the "pt" row; the last row in config.h
 + * has an empty prefix, which matches anything, and is why this always
@@ -122,7 +122,7 @@ Applies on top of bar + snail + dwindle + adaptive-sync, against dwl 0.9.
 + *
 + * A running session keeps the environment it started with, so a change of
 + * language takes effect at the next login -- the same contract
-+ * dmenu-locale states when it writes the file.
++ * menu-locale states when it writes the file.
 + *
 + * This is dwm's localize() unchanged in substance. It works here for the
 + * same reason it works there: `tags' is an array of pointers rather than

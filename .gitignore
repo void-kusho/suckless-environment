@@ -13,21 +13,21 @@ dwl/*-protocol.h
 slstatus/slstatus
 utils/battery-notify/battery-notify
 utils/brightness-notify/brightness-notify
-utils/dmenu-clip/dmenu-clip
-utils/dmenu-clipd/dmenu-clipd
-utils/dmenu-cpupower/dmenu-cpupower
-utils/dmenu-locale/dmenu-locale
-utils/dmenu-session/dmenu-session
+utils/menu-clip/menu-clip
+utils/menu-clipd/menu-clipd
+utils/menu-cpupower/menu-cpupower
+utils/menu-locale/menu-locale
+utils/menu-session/menu-session
 # `make test' in utils/ links the three suites at the top of that directory.
 utils/test-util
-utils/test-dmenu
+utils/test-menu
 utils/test-locale
 
 # These utilities carry no config.h on this branch -- their backends are in
 # the .c files. The entries below only stop the guix branch's generated
 # copies from being committed here after a branch switch.
-utils/dmenu-session/config.h
-utils/dmenu-cpupower/config.h
+utils/menu-session/config.h
+utils/menu-cpupower/config.h
 
 # nix build output symlinks: `result', and `result-<output>' when a
 # derivation has more than one.

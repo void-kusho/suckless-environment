@@ -395,12 +395,12 @@ Four different things, and only the last one rebuilds:
 | You want | Do |
 |---|---|
 | to type Japanese | nothing — fcitx5 + mozc are on; `Ctrl+Alt+Space` switches, `fcitx5-configtool` configures |
-| this session in another language | `dmenu-locale`, then log out and in |
+| this session in another language | `menu-locale`, then log out and in |
 | one program in another language | `LANG=it_IT.UTF-8 thunar` |
 | the whole system, greeter and TTYs included | pick the other entry in the boot menu, or `sudo /run/current-system/specialisation/<name>/bin/switch-to-configuration switch`, then log out and in |
 | another locale on the menu, or a different default | `i18n.supportedLocales` and `i18n.defaultLocale` in your host, and rebuild |
 
-`Super+i` opens `dmenu-locale`. It lists the generated locales, each with its native name, and
+`Super+i` opens `menu-locale`. It lists the generated locales, each with its native name, and
 writes the pick to `~/.config/suckless/locale` — plain `KEY=value` lines that
 `dwl-session` sources before it starts anything else. A running session
 keeps the environment it was started with, so the change lands at the next
@@ -563,8 +563,8 @@ TUI where one exists, GUI only where it does not:
 | Input methods | `fcitx5-configtool` | GUI: engines and switch keys |
 | Theme | `lxappearance` | GUI: GTK theme, icons, cursor, UI font |
 | Monitors | `wlr-randr`, `vrr` | see [Monitors](#monitors) |
-| CPU profile | `Super+p` | `dmenu-cpupower` |
-| Interface language | `Super+i` | `dmenu-locale`; this session, at the next login, see [Language](#language) |
+| CPU profile | `Super+p` | `menu-cpupower` |
+| Interface language | `Super+i` | `menu-locale`; this session, at the next login, see [Language](#language) |
 | Disks | Thunar | click it in the sidebar; udisks2 mounts it |
 | Bootable USB | `nix-shell -p ventoy` | not installed; see [Ventoy](#ventoy) |
 | Mouse, touchpad | — | `services.libinput` in your host; dwl's own pointer settings live in `dwl/config.h` |
@@ -809,7 +809,7 @@ hosts/vm.nix        the disposable QEMU host
 templates/laptop/   the /etc/nixos that `nix flake init` writes for a NEW machine
 dwl/                the compositor: vendored dwl 0.9, config.h, its patches
 slstatus/           the bar's text, piped into dwl with -s
-utils/              the C utilities, and the dmenu->bemenu shim
+utils/              the C utilities, and the dmenu->bemenu shim (`menu`)
 doom/               $DOOMDIR: init.el, config.el, packages.el
 wallpapers/         the default wallpaper (programs.suckless-environment.wallpaper)
 bash/ dunst/ fcitx5/ foot/ thunar/ tmux/   deployed by the module
@@ -821,10 +821,10 @@ MODKEY is **Super**.
 
 | Key | Action |
 |-----|--------|
-| `Super+d` / `Super+Return` | the `dmenu` shim (bemenu underneath) / foot |
+| `Super+d` / `Super+Return` | the `menu` shim (bemenu underneath) / foot |
 | `Super+e` / `Super+Shift+b` | Thunar / Brave |
 | `Super+v` / `Super+p` | clipboard history / power profile |
-| `Super+i` | interface language (`dmenu-locale`) |
+| `Super+i` | interface language (`menu-locale`) |
 | `Super+j` `Super+k` | focus down / up the stack |
 | `Super+Shift+i` | one more window in the master area |
 | `Super+h` `Super+l` | shrink / widen master |
@@ -869,10 +869,10 @@ Plain POSIX C, no configuration file — the backends are in the sources.
 |---|---|
 | `battery-notify` | low/critical notifications, 30 s tick |
 | `brightness-notify` | brightnessctl plus an OSD notification |
-| `dmenu-clipd` / `dmenu-clip` | clipboard daemon (`wl-paste --watch`) and history browser |
-| `dmenu-cpupower` | power profile selector, through `powerprofilesctl`; the outcome is a dunst notification |
-| `dmenu-locale` | interface language for the next session, written to `~/.config/suckless/locale` |
-| `dmenu-session` | lock / logout / reboot / shutdown, through `swaylock` and `systemctl` |
+| `menu-clipd` / `menu-clip` | clipboard daemon (`wl-paste --watch`) and history browser |
+| `menu-cpupower` | power profile selector, through `powerprofilesctl`; the outcome is a dunst notification |
+| `menu-locale` | interface language for the next session, written to `~/.config/suckless/locale` |
+| `menu-session` | lock / logout / reboot / shutdown, through `swaylock` and `systemctl` |
 
 ## Contributing
 
