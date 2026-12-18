@@ -1,86 +1,25 @@
 /* See LICENSE file for copyright and license details. */
-#include <ctype.h>
-#include <stdlib.h>
-#include <string.h>
-#include <X11/XKBlib.h>
-#include <X11/Xlib.h>
+#include <stddef.h>
 
 #include "../slstatus.h"
 #include "../util.h"
 
-static int
-valid_layout_or_variant(char *sym)
-{
-	size_t i;
-	/* invalid symbols from xkb rules config */
-	static const char *invalid[] = { "evdev", "inet", "pc", "base" };
-
-	for (i = 0; i < LEN(invalid); i++)
-		if (!strncmp(sym, invalid[i], strlen(invalid[i])))
-			return 0;
-
-	return 1;
-}
-
-static char *
-get_layout(char *syms, int grp_num)
-{
-	char *tok, *layout;
-	int grp;
-
-	layout = NULL;
-	tok = strtok(syms, "+:_");
-	for (grp = 0; tok && grp <= grp_num; tok = strtok(NULL, "+:_")) {
-		if (!valid_layout_or_variant(tok)) {
-			continue;
-		} else if (strlen(tok) == 1 && isdigit(tok[0])) {
-			/* ignore :2, :3, :4 (additional layout groups) */
-			continue;
-		}
-		layout = tok;
-		grp++;
-	}
-
-	return layout;
-}
-
+/* Upstream asked the X server: XkbGetNames for the symbols atom, XkbGetState
+ * for the active group, and the layout was parsed out of a string like
+ * "pc+br+inet(evdev)". There is no X server here -- the compositor is the
+ * display server -- and a Wayland client cannot ask for this at all: the
+ * keymap a client receives on wl_keyboard.keymap is the one the COMPOSITOR
+ * chose for it, and the active group arrives only as a modifiers event, with
+ * no name attached. dwl knows the layout (xkb_rules in dwl/config.h); slstatus
+ * cannot.
+ *
+ * The symbol is kept so slstatus.h, the Makefile and config.h's reference
+ * comment need no change, and so that putting `keymap' in args[] degrades to
+ * unknown_str with a warning instead of failing to link. */
 const char *
 keymap(const char *unused)
 {
-	Display *dpy;
-	XkbDescRec *desc;
-	XkbStateRec state;
-	char *symbols;
-	const char *layout;
+	warn("keymap: needs an X server; the session is Wayland");
 
-	layout = NULL;
-
-	if (!(dpy = XOpenDisplay(NULL))) {
-		warn("XOpenDisplay: Failed to open display");
-		return NULL;
-	}
-	if (!(desc = XkbAllocKeyboard())) {
-		warn("XkbAllocKeyboard: Failed to allocate keyboard");
-		goto end;
-	}
-	if (XkbGetNames(dpy, XkbSymbolsNameMask, desc)) {
-		warn("XkbGetNames: Failed to retrieve key symbols");
-		goto end;
-	}
-	if (XkbGetState(dpy, XkbUseCoreKbd, &state)) {
-		warn("XkbGetState: Failed to retrieve keyboard state");
-		goto end;
-	}
-	if (!(symbols = XGetAtomName(dpy, desc->names->symbols))) {
-		warn("XGetAtomName: Failed to get atom name");
-		goto end;
-	}
-	layout = bprintf("%s", get_layout(symbols, state.group));
-	XFree(symbols);
-end:
-	XkbFreeKeyboard(desc, XkbSymbolsNameMask, 1);
-	if (XCloseDisplay(dpy))
-		warn("XCloseDisplay: Failed to close display");
-
-	return layout;
+	return NULL;
 }

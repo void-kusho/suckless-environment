@@ -1,0 +1,303 @@
+diff --git slstatus/components/keyboard_indicators.c slstatusmod/components/keyboard_indicators.c
+index 5f62bb7..7209548 100644
+--- slstatus/components/keyboard_indicators.c
++++ slstatusmod/components/keyboard_indicators.c
+@@ -1,50 +1,20 @@
+ /* See LICENSE file for copyright and license details. */
+-#include <ctype.h>
+-#include <stdio.h>
+-#include <string.h>
+-#include <X11/Xlib.h>
++#include <stddef.h>
+ 
+ #include "../slstatus.h"
+ #include "../util.h"
+ 
+-/*
+- * fmt consists of uppercase or lowercase 'c' for caps lock and/or 'n' for num
+- * lock, each optionally followed by '?', in the order of indicators desired.
+- * If followed by '?', the letter with case preserved is included in the output
+- * if the corresponding indicator is on.  Otherwise, the letter is always
+- * included, lowercase when off and uppercase when on.
+- */
++/* Upstream read state.led_mask from XGetKeyboardControl, which reports the
++ * X server's own LED state for caps and num lock. There is no X server here,
++ * and the Wayland protocol exposes no LED state to an ordinary client: locked
++ * modifiers reach a client only through wl_keyboard.modifiers, for a keyboard
++ * the compositor has given it focus on, which a status generator never has.
++ *
++ * Kept as a symbol for the same reason as keymap() next door. */
+ const char *
+ keyboard_indicators(const char *fmt)
+ {
+-	Display *dpy;
+-	XKeyboardState state;
+-	size_t fmtlen, i, n;
+-	int togglecase, isset;
+-	char key;
++	warn("keyboard_indicators: needs an X server; the session is Wayland");
+ 
+-	if (!(dpy = XOpenDisplay(NULL))) {
+-		warn("XOpenDisplay: Failed to open display");
+-		return NULL;
+-	}
+-	XGetKeyboardControl(dpy, &state);
+-	XCloseDisplay(dpy);
+-
+-	fmtlen = strnlen(fmt, 4);
+-	for (i = n = 0; i < fmtlen; i++) {
+-		key = tolower(fmt[i]);
+-		if (key != 'c' && key != 'n')
+-			continue;
+-
+-		togglecase = (i + 1 >= fmtlen || fmt[i + 1] != '?');
+-		isset = (state.led_mask & (1 << (key == 'n')));
+-
+-		if (togglecase)
+-			buf[n++] = isset ? toupper(key) : key;
+-		else if (isset)
+-			buf[n++] = fmt[i];
+-	}
+-
+-	buf[n] = 0;
+-	return buf;
++	return NULL;
+ }
+diff --git slstatus/components/keymap.c slstatusmod/components/keymap.c
+index 22224f3..1e24a40 100644
+--- slstatus/components/keymap.c
++++ slstatusmod/components/keymap.c
+@@ -1,86 +1,25 @@
+ /* See LICENSE file for copyright and license details. */
+-#include <ctype.h>
+-#include <stdlib.h>
+-#include <string.h>
+-#include <X11/XKBlib.h>
+-#include <X11/Xlib.h>
++#include <stddef.h>
+ 
+ #include "../slstatus.h"
+ #include "../util.h"
+ 
+-static int
+-valid_layout_or_variant(char *sym)
+-{
+-	size_t i;
+-	/* invalid symbols from xkb rules config */
+-	static const char *invalid[] = { "evdev", "inet", "pc", "base" };
+-
+-	for (i = 0; i < LEN(invalid); i++)
+-		if (!strncmp(sym, invalid[i], strlen(invalid[i])))
+-			return 0;
+-
+-	return 1;
+-}
+-
+-static char *
+-get_layout(char *syms, int grp_num)
+-{
+-	char *tok, *layout;
+-	int grp;
+-
+-	layout = NULL;
+-	tok = strtok(syms, "+:_");
+-	for (grp = 0; tok && grp <= grp_num; tok = strtok(NULL, "+:_")) {
+-		if (!valid_layout_or_variant(tok)) {
+-			continue;
+-		} else if (strlen(tok) == 1 && isdigit(tok[0])) {
+-			/* ignore :2, :3, :4 (additional layout groups) */
+-			continue;
+-		}
+-		layout = tok;
+-		grp++;
+-	}
+-
+-	return layout;
+-}
+-
++/* Upstream asked the X server: XkbGetNames for the symbols atom, XkbGetState
++ * for the active group, and the layout was parsed out of a string like
++ * "pc+br+inet(evdev)". There is no X server here -- the compositor is the
++ * display server -- and a Wayland client cannot ask for this at all: the
++ * keymap a client receives on wl_keyboard.keymap is the one the COMPOSITOR
++ * chose for it, and the active group arrives only as a modifiers event, with
++ * no name attached. dwl knows the layout (xkb_rules in dwl/config.h); slstatus
++ * cannot.
++ *
++ * The symbol is kept so slstatus.h, the Makefile and config.h's reference
++ * comment need no change, and so that putting `keymap' in args[] degrades to
++ * unknown_str with a warning instead of failing to link. */
+ const char *
+ keymap(const char *unused)
+ {
+-	Display *dpy;
+-	XkbDescRec *desc;
+-	XkbStateRec state;
+-	char *symbols;
+-	const char *layout;
+-
+-	layout = NULL;
+-
+-	if (!(dpy = XOpenDisplay(NULL))) {
+-		warn("XOpenDisplay: Failed to open display");
+-		return NULL;
+-	}
+-	if (!(desc = XkbAllocKeyboard())) {
+-		warn("XkbAllocKeyboard: Failed to allocate keyboard");
+-		goto end;
+-	}
+-	if (XkbGetNames(dpy, XkbSymbolsNameMask, desc)) {
+-		warn("XkbGetNames: Failed to retrieve key symbols");
+-		goto end;
+-	}
+-	if (XkbGetState(dpy, XkbUseCoreKbd, &state)) {
+-		warn("XkbGetState: Failed to retrieve keyboard state");
+-		goto end;
+-	}
+-	if (!(symbols = XGetAtomName(dpy, desc->names->symbols))) {
+-		warn("XGetAtomName: Failed to get atom name");
+-		goto end;
+-	}
+-	layout = bprintf("%s", get_layout(symbols, state.group));
+-	XFree(symbols);
+-end:
+-	XkbFreeKeyboard(desc, XkbSymbolsNameMask, 1);
+-	if (XCloseDisplay(dpy))
+-		warn("XCloseDisplay: Failed to close display");
++	warn("keymap: needs an X server; the session is Wayland");
+ 
+-	return layout;
++	return NULL;
+ }
+diff --git slstatus/config.mk slstatusmod/config.mk
+index a8f5c23..44ff45e 100644
+--- slstatus/config.mk
++++ slstatusmod/config.mk
+@@ -7,16 +7,17 @@ VERSION = 1.1
+ PREFIX = /usr/local
+ MANPREFIX = $(PREFIX)/share/man
+ 
+-X11INC = /usr/X11R6/include
+-X11LIB = /usr/X11R6/lib
++# No X11 paths: slstatus.c has no X path left to link against. The
++# compositor is the display server here, so there is no root window to
++# call XStoreName on -- see the comment above the write in slstatus.c.
+ 
+ # flags
+-CPPFLAGS = -I$(X11INC) -D_DEFAULT_SOURCE -DVERSION=\"${VERSION}\"
++CPPFLAGS = -D_DEFAULT_SOURCE -DVERSION=\"${VERSION}\"
+ CFLAGS   = -std=c99 -pedantic -Wall -Wextra -Wno-unused-parameter -Os
+-LDFLAGS  = -L$(X11LIB) -s
++LDFLAGS  = -s
+ # OpenBSD: add -lsndio
+ # FreeBSD: add -lkvm -lsndio
+-LDLIBS   = -lX11
++LDLIBS   =
+ 
+ # compiler and linker
+ CC = cc
+diff --git slstatus/slstatus.c slstatusmod/slstatus.c
+index c80a637..2f5fdd3 100644
+--- slstatus/slstatus.c
++++ slstatusmod/slstatus.c
+@@ -6,7 +6,6 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
+-#include <X11/Xlib.h>
+ 
+ #include "arg.h"
+ #include "slstatus.h"
+@@ -20,7 +19,6 @@ struct arg {
+ 
+ char buf[1024];
+ static volatile sig_atomic_t done;
+-static Display *dpy;
+ 
+ #include "config.h"
+ 
+@@ -42,6 +40,8 @@ difftimespec(struct timespec *res, struct timespec *a, struct timespec *b)
+ static void
+ usage(void)
+ {
++	/* -s is accepted and ignored: stdout is the only output this build
++	 * has. See the comment above the write below. */
+ 	die("usage: %s [-v] [-s] [-1]", argv0);
+ }
+ 
+@@ -51,11 +51,10 @@ main(int argc, char *argv[])
+ 	struct sigaction act;
+ 	struct timespec start, current, diff, intspec, wait;
+ 	size_t i, len;
+-	int sflag, ret;
++	int ret;
+ 	char status[MAXLEN];
+ 	const char *res;
+ 
+-	sflag = 0;
+ 	ARGBEGIN {
+ 	case 'v':
+ 		die("slstatus-"VERSION);
+@@ -64,7 +63,6 @@ main(int argc, char *argv[])
+ 		done = 1;
+ 		/* FALLTHROUGH */
+ 	case 's':
+-		sflag = 1;
+ 		break;
+ 	default:
+ 		usage();
+@@ -92,9 +90,6 @@ main(int argc, char *argv[])
+ 	act.sa_flags |= SA_RESTART;
+ 	sigaction(SIGUSR1, &act, NULL);
+ 
+-	if (!sflag && !(dpy = XOpenDisplay(NULL)))
+-		die("XOpenDisplay: Failed to open display");
+-
+ 	do {
+ 		if (clock_gettime(CLOCK_MONOTONIC, &start) < 0)
+ 			die("clock_gettime:");
+@@ -111,16 +106,22 @@ main(int argc, char *argv[])
+ 			len += ret;
+ 		}
+ 
+-		if (sflag) {
+-			puts(status);
+-			fflush(stdout);
+-			if (ferror(stdout))
+-				die("puts:");
+-		} else {
+-			if (XStoreName(dpy, DefaultRootWindow(dpy), status) < 0)
+-				die("XStoreName: Allocation failed");
+-			XFlush(dpy);
+-		}
++		/* stdout, always. Upstream's other branch called XStoreName on
++		 * the root window of an X display, which is what dwm read its
++		 * status from -- and there is no X server here to hold a root
++		 * window: the compositor IS the display server. dwl's bar patch
++		 * reads this text from dwl's own stdin instead, so `-s' was the
++		 * only mode this desktop could ever run. The X path is removed
++		 * rather than left unreachable, which is what drops -lX11 and
++		 * the libX11 runtime reference with it.
++		 *
++		 * `-s' is still ACCEPTED, so the launcher's command line in
++		 * nix/module.nix and anyone's muscle memory keep working; it
++		 * simply selects the behaviour that is now unconditional. */
++		puts(status);
++		fflush(stdout);
++		if (ferror(stdout))
++			die("puts:");
+ 
+ 		if (!done) {
+ 			if (clock_gettime(CLOCK_MONOTONIC, &current) < 0)
+@@ -138,11 +139,5 @@ main(int argc, char *argv[])
+ 		}
+ 	} while (!done);
+ 
+-	if (!sflag) {
+-		XStoreName(dpy, DefaultRootWindow(dpy), NULL);
+-		if (XCloseDisplay(dpy) < 0)
+-			die("XCloseDisplay: Failed to close display");
+-	}
+-
+ 	return 0;
+ }

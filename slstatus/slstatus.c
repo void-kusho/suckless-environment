@@ -6,7 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <X11/Xlib.h>
 
 #include "arg.h"
 #include "slstatus.h"
@@ -20,7 +19,6 @@ struct arg {
 
 char buf[1024];
 static volatile sig_atomic_t done;
-static Display *dpy;
 
 #include "config.h"
 
@@ -42,6 +40,8 @@ difftimespec(struct timespec *res, struct timespec *a, struct timespec *b)
 static void
 usage(void)
 {
+	/* -s is accepted and ignored: stdout is the only output this build
+	 * has. See the comment above the write below. */
 	die("usage: %s [-v] [-s] [-1]", argv0);
 }
 
@@ -51,11 +51,10 @@ main(int argc, char *argv[])
 	struct sigaction act;
 	struct timespec start, current, diff, intspec, wait;
 	size_t i, len;
-	int sflag, ret;
+	int ret;
 	char status[MAXLEN];
 	const char *res;
 
-	sflag = 0;
 	ARGBEGIN {
 	case 'v':
 		die("slstatus-"VERSION);
@@ -64,7 +63,6 @@ main(int argc, char *argv[])
 		done = 1;
 		/* FALLTHROUGH */
 	case 's':
-		sflag = 1;
 		break;
 	default:
 		usage();
@@ -92,9 +90,6 @@ main(int argc, char *argv[])
 	act.sa_flags |= SA_RESTART;
 	sigaction(SIGUSR1, &act, NULL);
 
-	if (!sflag && !(dpy = XOpenDisplay(NULL)))
-		die("XOpenDisplay: Failed to open display");
-
 	do {
 		if (clock_gettime(CLOCK_MONOTONIC, &start) < 0)
 			die("clock_gettime:");
@@ -111,16 +106,22 @@ main(int argc, char *argv[])
 			len += ret;
 		}
 
-		if (sflag) {
-			puts(status);
-			fflush(stdout);
-			if (ferror(stdout))
-				die("puts:");
-		} else {
-			if (XStoreName(dpy, DefaultRootWindow(dpy), status) < 0)
-				die("XStoreName: Allocation failed");
-			XFlush(dpy);
-		}
+		/* stdout, always. Upstream's other branch called XStoreName on
+		 * the root window of an X display, which is what dwm read its
+		 * status from -- and there is no X server here to hold a root
+		 * window: the compositor IS the display server. dwl's bar patch
+		 * reads this text from dwl's own stdin instead, so `-s' was the
+		 * only mode this desktop could ever run. The X path is removed
+		 * rather than left unreachable, which is what drops -lX11 and
+		 * the libX11 runtime reference with it.
+		 *
+		 * `-s' is still ACCEPTED, so the launcher's command line in
+		 * nix/module.nix and anyone's muscle memory keep working; it
+		 * simply selects the behaviour that is now unconditional. */
+		puts(status);
+		fflush(stdout);
+		if (ferror(stdout))
+			die("puts:");
 
 		if (!done) {
 			if (clock_gettime(CLOCK_MONOTONIC, &current) < 0)
@@ -137,12 +138,6 @@ main(int argc, char *argv[])
 					die("nanosleep:");
 		}
 	} while (!done);
-
-	if (!sflag) {
-		XStoreName(dpy, DefaultRootWindow(dpy), NULL);
-		if (XCloseDisplay(dpy) < 0)
-			die("XCloseDisplay: Failed to close display");
-	}
 
 	return 0;
 }

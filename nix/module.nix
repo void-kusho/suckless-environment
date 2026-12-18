@@ -475,11 +475,13 @@ let
   # Design notes:
   #   * no manual pipewire/pulse/wireplumber: systemd user services do it
   #   * everything that needs a compositor is in dwl-autostart, above
-  #   * the status line is slstatus, unchanged from the X11 branch: `-s'
-  #     makes it print to stdout instead of calling XStoreName on the root
-  #     window (slstatus.c:95,114), and dwl's bar patch reads its status
-  #     text from dwl's stdin. So the vendored tool, its config.h and its
-  #     locale patch all survive the move verbatim.
+  #   * the status line is slstatus, and it now writes to stdout
+  #     UNCONDITIONALLY -- dwl's bar patch reads its text from dwl's stdin.
+  #     Upstream's other branch called XStoreName on an X root window, which
+  #     is how dwm read its status; patches/slstatus-nox11-*.diff removes
+  #     that branch, so the binary links no X library at all. `-s' is still
+  #     passed below and still accepted: it selects what is now the only
+  #     behaviour. config.h and the locale patch are untouched by this.
   dwl-session = pkgs.writeShellScriptBin "dwl-session" ''
     # Interface language for THIS session, written by dmenu-locale. Read
     # first, so everything below inherits it: dwl, the daemons it starts
@@ -720,7 +722,7 @@ in
         dwl-session # session launcher (sets the env, execs dwl -s)
 
         packages.utils # includes the dmenu->bemenu shim, installed as `dmenu'
-        packages.slstatus # fed into dwl's bar with -s; no X11 at runtime
+        packages.slstatus # fed into dwl's bar with -s; links no X library
         packages.dwl
         foot # terminal (Super+Return)
         # bemenu: the menu the dmenu shim execs. It is here and not wmenu

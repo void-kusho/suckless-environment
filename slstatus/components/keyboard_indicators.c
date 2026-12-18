@@ -1,50 +1,20 @@
 /* See LICENSE file for copyright and license details. */
-#include <ctype.h>
-#include <stdio.h>
-#include <string.h>
-#include <X11/Xlib.h>
+#include <stddef.h>
 
 #include "../slstatus.h"
 #include "../util.h"
 
-/*
- * fmt consists of uppercase or lowercase 'c' for caps lock and/or 'n' for num
- * lock, each optionally followed by '?', in the order of indicators desired.
- * If followed by '?', the letter with case preserved is included in the output
- * if the corresponding indicator is on.  Otherwise, the letter is always
- * included, lowercase when off and uppercase when on.
- */
+/* Upstream read state.led_mask from XGetKeyboardControl, which reports the
+ * X server's own LED state for caps and num lock. There is no X server here,
+ * and the Wayland protocol exposes no LED state to an ordinary client: locked
+ * modifiers reach a client only through wl_keyboard.modifiers, for a keyboard
+ * the compositor has given it focus on, which a status generator never has.
+ *
+ * Kept as a symbol for the same reason as keymap() next door. */
 const char *
 keyboard_indicators(const char *fmt)
 {
-	Display *dpy;
-	XKeyboardState state;
-	size_t fmtlen, i, n;
-	int togglecase, isset;
-	char key;
+	warn("keyboard_indicators: needs an X server; the session is Wayland");
 
-	if (!(dpy = XOpenDisplay(NULL))) {
-		warn("XOpenDisplay: Failed to open display");
-		return NULL;
-	}
-	XGetKeyboardControl(dpy, &state);
-	XCloseDisplay(dpy);
-
-	fmtlen = strnlen(fmt, 4);
-	for (i = n = 0; i < fmtlen; i++) {
-		key = tolower(fmt[i]);
-		if (key != 'c' && key != 'n')
-			continue;
-
-		togglecase = (i + 1 >= fmtlen || fmt[i + 1] != '?');
-		isset = (state.led_mask & (1 << (key == 'n')));
-
-		if (togglecase)
-			buf[n++] = isset ? toupper(key) : key;
-		else if (isset)
-			buf[n++] = fmt[i];
-	}
-
-	buf[n] = 0;
-	return buf;
+	return NULL;
 }

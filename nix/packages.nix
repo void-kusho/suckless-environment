@@ -63,7 +63,11 @@ in
     name = "slstatus";
     version = "1.1";
     src = ../slstatus;
-    buildInputs = with pkgs; [ libx11 ];
+    # No buildInputs. Upstream links -lX11 for the XStoreName branch that
+    # wrote the status onto an X root window; patches/slstatus-nox11-*.diff
+    # removes that branch, because there is no X server here to hold a root
+    # window and `-s' (stdout, into dwl's bar) was the only reachable mode.
+    buildInputs = [ ];
   };
 
   # Custom C utilities: battery-notify, brightness-notify, dmenu-session,

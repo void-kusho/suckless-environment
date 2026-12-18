@@ -571,6 +571,34 @@ When the host and the template drift, the host is right.
   would also mean `slurp-fixed` becoming `pkgs.slurp` so the patch is not
   applied twice. NOT DONE: the chooser above took screencast off slurp
   entirely, so this is the Screenshot portal alone.
+- **Removing X11 from a tool does not remove X11 from the machine, and the
+  closure is where to check which you did.** slstatus linked `-lX11` and
+  kept a real runtime reference to `libx11` (`ldd` showed `libX11.so.6`,
+  `nix-store -q --references` listed it) for a branch it could never take:
+  `slstatus.c` guarded `XOpenDisplay` behind `if (!sflag)`, and this desktop
+  only ever ran `-s`. `patches/slstatus-nox11-*.diff` removes that branch;
+  the binary now references glibc and nothing else. Two components had to go
+  with it — `keymap.c` and `keyboard_indicators.c`, both X-only and neither
+  in `args[]` — because the Makefile compiles every component whether
+  `config.h` names it or not. They are kept as symbols that `warn()` and
+  return NULL: Wayland gives an ordinary client neither the layout name nor
+  the lock-LED state, so there is nothing to reimplement, and a `keymap`
+  added to `args[]` should degrade to `unknown_str` rather than fail to
+  link.
+
+  **What it bought: 4 MiB of slstatus' own closure (40.0 → 36.0 MiB) and
+  zero of the system's.** `libx11` is referenced by **117 paths** in the
+  `nixos-btw` closure — `bemenu`, `dunst`, `gtk+3`, `gtk4`, `cairo`,
+  `brave`, `emacs`, `firefox`, every `ffmpeg`, `appimage-run` — so the
+  40 MiB stays whatever slstatus does. Measured with `nix-store -q
+  --referrers` on the libx11 path, intersected against `nix-store -qR` of
+  the toplevel. Worth doing as hygiene, because a status generator on a
+  branch with no display server has no business opening one; NOT worth
+  doing to shrink anything. `dwl` itself references no `libx11` at all —
+  its XWayland support goes through `libxcb` and `libxcb-wm` — so the X
+  libraries left in the closure belong to third-party clients and to
+  XWayland, which is deliberate.
+
 - **No compiler in the system.** Toolchains are `nix shell nixpkgs#…`; the
   user's home-manager list is the user's call. nix-ld exists for foreign
   binaries — list *direct* dependencies only, anything reached through it
